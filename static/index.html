@@ -25,9 +25,12 @@ svg.lucide{width:16px;height:16px;flex:none}
 </head>
 <body class="bg-paper text-ink font-sans tracking-tight">
 <div class="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
-<aside class="flex flex-col border-b lg:border-b-0 lg:border-r border-ink/10 lg:sticky lg:top-0 lg:h-screen">
-  <div class="p-8 text-3xl font-semibold">glicc-panel</div>
-  <nav id="nav" class="flex flex-wrap lg:block px-4"></nav>
+<aside class="flex flex-col border-b lg:border-b-0 lg:border-r border-ink/10 lg:sticky lg:top-0 lg:h-screen bg-paper">
+  <div class="flex items-center justify-between px-5 py-4 lg:p-8">
+    <div class="text-2xl lg:text-3xl font-semibold">glicc-panel</div>
+    <form method="post" action="/logout" class="lg:hidden"><button type="submit" class="btn h-9 px-3 bg-sand text-xs">Log out</button></form>
+  </div>
+  <nav id="nav" class="flex flex-nowrap overflow-x-auto gap-1 px-3 pb-3 lg:block lg:px-4 lg:pb-0"></nav>
   <div class="hidden lg:block mt-auto m-4 p-6 bg-sun text-center">
     <div id="free" class="text-5xl font-semibold"></div>
     <div class="text-lg font-medium leading-6 mt-2">GiB of memory left</div>
@@ -37,21 +40,23 @@ svg.lucide{width:16px;height:16px;flex:none}
 </aside>
 <main class="min-w-0 relative overflow-hidden">
   <svg class="absolute top-0 left-0 w-full h-32 pointer-events-none" viewBox="0 0 1000 128" preserveAspectRatio="none" fill="none" stroke="#f6c244" stroke-width="2" aria-hidden="true"><path d="M0 0Q80 80 200 128M620 128Q700 60 720 0"/></svg>
-  <header class="relative flex flex-wrap items-center gap-4 p-8">
-    <label class="flex flex-1 min-w-[200px] items-center gap-4"><i data-lucide="search"></i><input id="search" aria-label="Filter instances" placeholder="Search instances or images" class="h-10 w-full bg-transparent"></label>
-    <span class="bg-sand px-4 h-10 flex items-center text-sm">32 cores</span>
-    <span class="bg-sand px-4 h-10 flex items-center text-sm">720 GB free</span>
+  <header class="relative flex flex-wrap items-center gap-3 px-4 py-4 md:p-8">
+    <label class="flex flex-1 min-w-[180px] items-center gap-3"><i data-lucide="search"></i><input id="search" aria-label="Filter instances" placeholder="Search instances or images" class="h-10 w-full bg-transparent text-sm"></label>
+    <div class="flex gap-2">
+      <span class="bg-sand px-3 h-9 flex items-center text-xs sm:text-sm">32 cores</span>
+      <span class="bg-sand px-3 h-9 flex items-center text-xs sm:text-sm">720 GB free</span>
+    </div>
   </header>
-  <section id="hero" class="relative mx-4 md:mx-8 mb-8 bg-sand p-8">
+  <section id="hero" class="relative mx-4 md:mx-8 mb-6 md:mb-8 bg-sand p-6 md:p-8">
     <div>
-      <p class="font-medium">Hi, Kur</p>
-      <h1 id="head" class="text-4xl md:text-5xl font-medium leading-none mt-4 max-w-lg"></h1>
-      <button class="btn dark mt-8" data-act="new">New instance<i data-lucide="arrow-up-right"></i></button>
+      <p class="font-medium text-sm sm:text-base">Hi, Kur</p>
+      <h1 id="head" class="text-3xl sm:text-4xl md:text-5xl font-medium leading-tight mt-3 max-w-lg"></h1>
+      <button class="btn dark mt-6 w-full sm:w-auto" data-act="new">New instance<i data-lucide="arrow-up-right"></i></button>
     </div>
   </section>
   <div class="grid xl:grid-cols-[1fr_320px] border-t border-ink/10">
-    <div id="view" class="p-8 min-w-0"></div>
-    <div class="p-8 border-t xl:border-t-0 xl:border-l border-ink/10">
+    <div id="view" class="p-4 sm:p-8 min-w-0"></div>
+    <div class="p-4 sm:p-8 border-t xl:border-t-0 xl:border-l border-ink/10">
       <h2 class="text-2xl font-medium mb-4">Network</h2>
       <div class="bg-sand p-4 mb-2"><p class="font-semibold">incusbr0</p><p class="text-sm mt-1">10.97.126.1/24</p></div>
       <div class="bg-sand p-4"><p class="font-semibold">Status</p><p class="text-sm mt-1">Connected</p></div>
@@ -142,7 +147,7 @@ const views = {
 function render() {
   const running = items.filter(i => i.on).length;
   const icons = {Instances:'box', Images:'layers', Storage:'hard-drive', Networks:'network', Operations:'activity', 'Host & auth':'shield'};
-  $('nav').innerHTML = Object.keys(views).map(k => `<button class="btn lg:w-full lg:!justify-start !h-12 ${page === k ? 'font-semibold' : 'text-ink/60'}" data-act="page" data-id="${k}"><i data-lucide="${icons[k]}" class="text-grape"></i>${k}</button>`).join('');
+  $('nav').innerHTML = Object.keys(views).map(k => `<button class="btn shrink-0 whitespace-nowrap lg:w-full lg:!justify-start !h-10 lg:!h-12 ${page === k ? 'bg-sand lg:bg-transparent font-semibold' : 'text-ink/60'}" data-act="page" data-id="${k}"><i data-lucide="${icons[k]}" class="text-grape"></i>${k}</button>`).join('');
   $('head').textContent = `${running} of ${items.length} instances ${running === 1 ? 'is' : 'are'} running`;
   $('hero').classList.toggle('hidden', page !== 'Instances');
   $('free').textContent = free();

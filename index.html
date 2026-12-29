@@ -40,25 +40,11 @@ svg.lucide{width:16px;height:16px;flex:none}
     <span class="bg-sand px-4 h-10 flex items-center text-sm">32 cores</span>
     <span class="bg-sand px-4 h-10 flex items-center text-sm">720 GB free</span>
   </header>
-  <section id="hero" class="relative mx-4 md:mx-8 mb-8 bg-sand grid xl:grid-cols-[1fr_auto] gap-8 p-8">
+  <section id="hero" class="relative mx-4 md:mx-8 mb-8 bg-sand p-8">
     <div>
       <p class="font-medium">Hi, Kur</p>
-      <h1 id="head" class="text-4xl md:text-5xl font-medium leading-none mt-4 max-w-sm"></h1>
+      <h1 id="head" class="text-4xl md:text-5xl font-medium leading-none mt-4 max-w-lg"></h1>
       <button class="btn dark mt-8" data-act="new">New instance<i data-lucide="arrow-up-right"></i></button>
-    </div>
-    <div class="grid grid-cols-3 gap-4 xl:w-[480px]">
-      <button data-act="page" data-id="Instances" class="bg-paper p-5 flex flex-col justify-between text-left h-56 transition-transform duration-200 hover:-translate-y-1">
-        <div class="flex items-center justify-between"><span class="text-sm font-medium text-ink/70">Instances</span><i data-lucide="box" class="text-grape"></i></div>
-        <div><div id="cardTotal" class="text-5xl font-semibold leading-none">2</div><div id="cardSub" class="text-sm text-ink/60 mt-2">1 running · 1 stopped</div></div>
-      </button>
-      <button data-act="page" data-id="Images" class="bg-sun p-5 flex flex-col justify-between text-left h-56 transition-transform duration-200 hover:-translate-y-1">
-        <div class="flex items-center justify-between"><span class="text-sm font-medium text-ink/80">Images</span><i data-lucide="layers"></i></div>
-        <div><div class="text-5xl font-semibold leading-none">2</div><div class="text-sm text-ink/70 mt-2">cached locally</div></div>
-      </button>
-      <button data-act="page" data-id="Networks" class="bg-grape text-white p-5 flex flex-col justify-between text-left h-56 transition-transform duration-200 hover:-translate-y-1">
-        <div class="flex items-center justify-between"><span class="text-sm font-medium text-white/80">Bridge</span><i data-lucide="network"></i></div>
-        <div><div class="text-2xl font-semibold leading-tight">incusbr0</div><div class="text-sm text-white/80 mt-2">10.97.126.1/24</div></div>
-      </button>
     </div>
   </section>
   <div class="grid xl:grid-cols-[1fr_320px] border-t border-ink/10">
@@ -125,23 +111,30 @@ const table = (title, rows) => `<h2 class="text-2xl font-medium mb-4">${title}</
 const views = {
   Instances: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Instances</h2>
     <div class="flex">${['All','Running','Stopped'].map(f => `<button class="btn ${filter === f ? 'bg-sand' : ''}" data-act="filter" data-id="${f}">${f}</button>`).join('')}</div></div><ul>${list()}</ul>`,
-  Images: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2><button class="btn dark" data-act="pull">Pull image<i data-lucide="download"></i></button></div>`
-    + ['debian/12','ubuntu/24.04'].map(n => `<div class="flex flex-wrap items-center justify-between gap-4 py-4 border-b border-ink/10"><div><b class="font-semibold">${n}</b><p class="text-sm text-ink/60">amd64 · container · auto-update on · used by ${items.filter(i => i.image === n).length}</p></div><div class="flex gap-2"><button class="btn bg-sand" data-act="new">Launch</button></div></div>`).join(''),
-  Storage: () => `<h2 class="text-2xl font-medium mb-4">Storage</h2>`
-    + table('Pools', [['default (dir)','/var/lib/incus/storage-pools/default · 720 GB free']])
-    + `<div class="mt-8"></div>`
-    + table('Custom volumes', [['shared-data','20 GiB · attached to sandbox-deb'],['backups','50 GiB · unattached']]),
-  Networks: () => `<h2 class="text-2xl font-medium mb-4">Networks</h2>`
-    + table('Bridges', [['incusbr0','10.97.126.1/24 · managed · NAT on']])
-    + `<div class="mt-8"></div>`
-    + table('Port forwards', [['127.0.0.1:8080 -> 10.97.126.42:80','sandbox-deb (tcp)']])
-    + `<div class="mt-8"></div>`
+  Images: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2><button class="btn dark" data-act="pull">Pull image<i data-lucide="download"></i></button></div>
+    <div class="grid sm:grid-cols-2 gap-4">${['debian/12','ubuntu/24.04'].map(n => `<div class="bg-sand p-5 flex flex-col justify-between gap-4">
+      <div class="flex items-start justify-between gap-2"><div><b class="text-lg font-semibold">${n}</b><p class="text-sm text-ink/60 mt-1">amd64 · container · auto-update on</p></div><span class="bg-paper px-2 py-1 text-xs font-medium">${items.filter(i => i.image === n).length} in use</span></div>
+      <div class="flex gap-2"><button class="btn dark" data-act="new">Launch<i data-lucide="arrow-up-right"></i></button></div>
+    </div>`).join('')}</div>`,
+  Storage: () => `<h2 class="text-2xl font-medium mb-6">Storage</h2>
+    <div class="grid sm:grid-cols-2 gap-4 mb-8">
+      <div class="bg-sand p-5"><div class="flex items-center justify-between"><b class="text-lg font-semibold">default</b><span class="bg-paper px-2 py-1 text-xs">dir</span></div><p class="text-sm text-ink/60 mt-1">/var/lib/incus/storage-pools/default</p><p class="text-sm font-medium mt-4">720 GB free</p></div>
+    </div>
+    <h3 class="text-lg font-medium mb-3">Custom volumes</h3>
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div class="bg-sand p-5"><b class="font-semibold">shared-data</b><p class="text-sm text-ink/60 mt-1">20 GiB · attached to sandbox-deb</p></div>
+      <div class="bg-sand p-5"><b class="font-semibold">backups</b><p class="text-sm text-ink/60 mt-1">50 GiB · unattached</p></div>
+    </div>`,
+  Networks: () => `<h2 class="text-2xl font-medium mb-6">Networks</h2>
+    <div class="grid sm:grid-cols-2 gap-4 mb-8">
+      <div class="bg-sand p-5"><div class="flex items-center justify-between"><b class="text-lg font-semibold">incusbr0</b><span class="bg-sun px-2 py-1 text-xs font-medium">managed</span></div><p class="text-sm text-ink/60 mt-1">10.97.126.1/24 · NAT on</p></div>
+      <div class="bg-sand p-5"><b class="font-semibold">Port forwards</b><p class="text-sm text-ink/60 mt-1">127.0.0.1:8080 → 10.97.126.42:80 (tcp)</p></div>
+    </div>`
     + table('DHCP leases', items.filter(i => i.ip).map(i => [i.name, i.ip])),
-  Operations: () => `<h2 class="text-2xl font-medium mb-4">Operations</h2>`
-    + table('Recent tasks', [['Pull ubuntu/24.04','Success · 136.3 MiB'],['Pull debian/12','Success · 106.4 MiB'],['Start sandbox-deb','Success · 0.4s']]),
-  'Host & auth': () => `<h2 class="text-2xl font-medium mb-4">Host &amp; auth</h2>`
-    + table('Host', [['CPU','32 cores (2x Xeon E5-2665)'],['Memory','125 GiB'],['Disk free','720 GB'],['VRAM','0 MB']])
-    + `<div class="mt-8"></div>`
+  Operations: () => `<h2 class="text-2xl font-medium mb-6">Operations</h2>
+    <div class="grid gap-3">${[['Pull ubuntu/24.04','Success · 136.3 MiB'],['Pull debian/12','Success · 106.4 MiB'],['Start sandbox-deb','Success · 0.4s']].map(([t, s]) => `<div class="bg-sand p-4 flex items-center justify-between gap-4"><b class="font-medium">${t}</b><span class="bg-paper px-2 py-1 text-xs">${s}</span></div>`).join('')}</div>`,
+  'Host & auth': () => `<h2 class="text-2xl font-medium mb-6">Host &amp; auth</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">${[['CPU','32 cores'],['Memory','125 GiB'],['Disk free','720 GB'],['VRAM','0 MB']].map(([k, v]) => `<div class="bg-sand p-5"><p class="text-xs text-ink/60">${k}</p><p class="text-xl font-semibold mt-1">${v}</p></div>`).join('')}</div>`
     + table('Trusted certificates', [['lxconsole (600638102410)','client · expires 2036-12-25']])
 };
 
@@ -150,8 +143,6 @@ function render() {
   const icons = {Instances:'box', Images:'layers', Storage:'hard-drive', Networks:'network', Operations:'activity', 'Host & auth':'shield'};
   $('nav').innerHTML = Object.keys(views).map(k => `<button class="btn lg:w-full lg:!justify-start !h-12 ${page === k ? 'font-semibold' : 'text-ink/60'}" data-act="page" data-id="${k}"><i data-lucide="${icons[k]}" class="text-grape"></i>${k}</button>`).join('');
   $('head').textContent = `${running} of ${items.length} instances ${running === 1 ? 'is' : 'are'} running`;
-  $('cardTotal').textContent = items.length;
-  $('cardSub').textContent = `${running} running · ${items.length - running} stopped`;
   $('hero').classList.toggle('hidden', page !== 'Instances');
   $('free').textContent = free();
   $('view').innerHTML = views[page]();

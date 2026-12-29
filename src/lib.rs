@@ -402,6 +402,10 @@ async fn handle_exec_ws(mut client_ws: WebSocket, state: AppState, name: String,
         .pointer("/metadata/metadata/fds/0")
         .and_then(|v| v.as_str())
         .unwrap_or("");
+    let control_secret = resp
+        .pointer("/metadata/metadata/fds/control")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
 
     if op.is_empty() || secret.is_empty() {
         let _ = client_ws
@@ -411,6 +415,18 @@ async fn handle_exec_ws(mut client_ws: WebSocket, state: AppState, name: String,
             .await;
         return;
     }
+
+    // Open Incus control WebSocket first so interactive PTY starts cleanly.
+    let _control_guard = if !control_secret.is_empty() {
+        if let Ok(ctrl_unix) = UnixStream::connect(state.incus.socket_path()).await {
+            let ctrl_url = format!("ws://localhost{op}/websocket?secret={control_secret}");
+            tokio_tungstenite::client_async(&ctrl_url, ctrl_unix).await.ok()
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     let unix = match UnixStream::connect(state.incus.socket_path()).await {
         Ok(s) => s,

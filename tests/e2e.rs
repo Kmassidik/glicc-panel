@@ -43,6 +43,9 @@ async fn health_is_public() {
     let base = spawn_test_app().await;
     let res = reqwest::get(format!("{base}/api/health")).await.unwrap();
     assert_eq!(res.status(), 200);
+    assert_eq!(res.headers().get("x-content-type-options").unwrap(), "nosniff");
+    assert_eq!(res.headers().get("x-frame-options").unwrap(), "DENY");
+    assert_eq!(res.headers().get("referrer-policy").unwrap(), "same-origin");
     let body: serde_json::Value = res.json().await.unwrap();
     assert_eq!(body["ok"], true);
 }

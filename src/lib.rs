@@ -4,7 +4,8 @@ pub mod incus;
 
 use auth::{constant_time_eq, extract_cookie, sign_session, verify_session, SESSION_COOKIE};
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Form, Json, Router};
@@ -140,6 +141,21 @@ fn map_incus_err(err: String) -> Response {
         .into_response()
 }
 
+async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    res
+}
+
 pub fn build_app(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
@@ -157,6 +173,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/api/networks", get(list_networks))
         .route("/api/operations", get(list_operations))
         .route("/api/host", get(host_info))
+        .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }
 

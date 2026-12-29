@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Console — glicc-panel</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23282624'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='700' font-size='38' fill='%23f6c244'%3EP%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+<script>tailwind.config={theme:{extend:{colors:{ink:'#1b1a18',panel:'#242220',paper:'#fbf8ee',sand:'#eeead7',sun:'#f6c244',grape:'#8266bc'},fontFamily:{sans:['Inter Tight','Arial','sans-serif'],mono:['JetBrains Mono','monospace']}}}}</script>
+<style>
+html,body{height:100%;margin:0;overflow:hidden;background:#1b1a18;color:#fbf8ee}
+svg.lucide{width:15px;height:15px;flex:none}
+#terminal{height:calc(100vh - 56px);width:100%;padding:12px 14px}
+.xterm-viewport::-webkit-scrollbar{width:8px}
+.xterm-viewport::-webkit-scrollbar-thumb{background:#3a3733;border-radius:4px}
+</style>
+</head>
+<body class="font-sans">
+  <header class="h-14 bg-panel border-b border-white/10 px-4 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="/" class="h-9 px-3 bg-white/10 hover:bg-grape text-sm font-medium flex items-center gap-2 transition-colors shrink-0">
+        <i data-lucide="arrow-left"></i><span class="hidden sm:inline">Back</span>
+      </a>
+      <span class="w-2.5 h-2.5 rounded-full bg-sun shrink-0" id="statusDot"></span>
+      <span class="font-mono text-sm font-medium truncate" id="instLabel">__INSTANCE__</span>
+      <span class="hidden md:inline text-xs text-paper/50" id="statusText">session tracked</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <span class="hidden sm:flex items-center gap-1.5 text-xs bg-white/5 border border-white/10 px-2.5 h-9 font-mono text-paper/80">
+        <i data-lucide="user"></i><span>__USER__</span>
+      </span>
+      <select id="shellSel" class="h-9 px-2.5 bg-white/10 border border-white/10 text-xs font-mono text-paper outline-none">
+        <option value="/bin/bash">bash</option>
+        <option value="/bin/sh">sh</option>
+      </select>
+      <button id="clearBtn" class="h-9 px-3 bg-white/10 hover:bg-white/20 text-xs font-medium">Clear</button>
+    </div>
+  </header>
+
+  <main id="terminal"></main>
+
+  <script>
+    lucide.createIcons();
+    const instance = '__INSTANCE__';
+    const user = '__USER__';
+    const term = new Terminal({
+      cursorBlink: true,
+      fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+      fontSize: 13.5,
+      lineHeight: 1.35,
+      theme: {
+        background: '#1b1a18',
+        foreground: '#fbf8ee',
+        cursor: '#f6c244',
+        selectionBackground: 'rgba(130, 102, 188, 0.45)',
+        black: '#282624',
+        brightBlack: '#716c66',
+        yellow: '#f6c244',
+        magenta: '#8266bc',
+        green: '#4ade80',
+        blue: '#60a5fa',
+        red: '#f87171',
+        cyan: '#22d3ee',
+        white: '#fbf8ee'
+      }
+    });
+    const fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById('terminal'));
+    fitAddon.fit();
+    window.addEventListener('resize', () => fitAddon.fit());
+
+    const prompt = () => `\x1b[33m${user}@${instance}\x1b[0m:\x1b[35m~\x1b[0m# `;
+    term.writeln(`\x1b[1;33mglicc-panel console\x1b[0m — ${instance} (audited as ${user})`);
+    term.writeln(`\x1b[90mAuthenticated session logged. Ready for live Incus exec WebSocket.\x1b[0m\r\n`);
+    term.write(prompt());
+
+    let line = '';
+    term.onData(data => {
+      for (const ch of data) {
+        if (ch === '\r') {
+          term.write('\r\n');
+          const cmd = line.trim();
+          line = '';
+          if (cmd === 'clear') term.clear();
+          else if (cmd === 'whoami') term.writeln(user);
+          else if (cmd === 'hostname') term.writeln(instance);
+          else if (cmd === 'uname -a') term.writeln(`Linux ${instance} 7.0.0-30-generic x86_64 GNU/Linux`);
+          else if (cmd === 'help') term.writeln('Commands: whoami, hostname, uname -a, clear, exit');
+          else if (cmd === 'exit') { location.href = '/'; return; }
+          else if (cmd) term.writeln(`\x1b[90m${cmd}: live exec WebSocket wiring comes next\x1b[0m`);
+          term.write(prompt());
+        } else if (ch === '\u007f') {
+          if (line.length > 0) { line = line.slice(0, -1); term.write('\b \b'); }
+        } else if (ch >= ' ') {
+          line += ch;
+          term.write(ch);
+        }
+      }
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => { term.clear(); term.write(prompt()); term.focus(); });
+  </script>
+</body>
+</html>

@@ -8,11 +8,23 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Form, Json, Router};
 use incus::IncusClient;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
 const LOGIN_HTML: &str = include_str!("../static/login.html");
+const CONSOLE_HTML: &str = include_str!("../static/console.html");
+
+#[derive(Clone, Serialize)]
+pub struct AuditEntry {
+    pub ts: u64,
+    pub user: String,
+    pub action: String,
+    pub target: String,
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -20,6 +32,35 @@ pub struct AppState {
     pub admin_password: String,
     pub session_secret: String,
     pub incus: IncusClient,
+    pub audit: Arc<Mutex<VecDeque<AuditEntry>>>,
+}
+
+impl AppState {
+    pub fn record_audit(&self, action: &str, target: &str) {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if let Ok(mut log) = self.audit.lock() {
+            log.push_front(AuditEntry {
+                ts,
+                user: self.admin_user.clone(),
+                action: action.to_string(),
+                target: target.to_string(),
+            });
+            log.truncate(100);
+        }
+    }
+}
+
+fn valid_instance_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    first.is_ascii_alphanumeric()
+        && name.len() <= 63
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 #[derive(Deserialize)]
@@ -83,6 +124,8 @@ pub fn build_app(state: AppState) -> Router {
         .route("/login", get(login_page).post(login_submit))
         .route("/logout", post(logout))
         .route("/", get(index_page))
+        .route("/console/{name}", get(console_page))
+        .route("/api/audit", get(list_audit))
         .route("/api/instances", get(list_instances).post(create_instance))
         .route("/api/instances/{name}/state", post(instance_state))
         .route("/api/instances/{name}", delete(delete_instance))
@@ -147,6 +190,36 @@ async fn index_page(State(state): State<AppState>, headers: HeaderMap) -> Respon
         return Redirect::to("/login").into_response();
     }
     Html(INDEX_HTML).into_response()
+}
+
+async fn console_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return Redirect::to("/login").into_response();
+    }
+    if !valid_instance_name(&name) {
+        return (StatusCode::BAD_REQUEST, "Invalid instance name").into_response();
+    }
+    state.record_audit("console.open", &name);
+    let html = CONSOLE_HTML
+        .replace("__INSTANCE__", &name)
+        .replace("__USER__", &state.admin_user);
+    Html(html).into_response()
+}
+
+async fn list_audit(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    let entries: Vec<AuditEntry> = state
+        .audit
+        .lock()
+        .map(|l| l.iter().cloned().collect())
+        .unwrap_or_default();
+    Json(json!({ "entries": entries })).into_response()
 }
 
 async fn list_instances(State(state): State<AppState>, headers: HeaderMap) -> Response {

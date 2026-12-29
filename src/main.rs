@@ -26,6 +26,7 @@ async fn main() {
         admin_password,
         session_secret,
         incus: IncusClient::new(incus_socket.clone()),
+        audit: Default::default(),
     };
 
     let app = build_app(state);

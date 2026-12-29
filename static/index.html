@@ -54,13 +54,8 @@ svg.lucide{width:16px;height:16px;flex:none}
       <button class="btn dark mt-6 w-full sm:w-auto" data-act="new">New instance<i data-lucide="arrow-up-right"></i></button>
     </div>
   </section>
-  <div class="grid xl:grid-cols-[1fr_320px] border-t border-ink/10">
+  <div class="border-t border-ink/10">
     <div id="view" class="p-4 sm:p-8 min-w-0"></div>
-    <div class="p-4 sm:p-8 border-t xl:border-t-0 xl:border-l border-ink/10">
-      <h2 class="text-2xl font-medium mb-4">Network</h2>
-      <div class="bg-sand p-4 mb-2"><p class="font-semibold">incusbr0</p><p class="text-sm mt-1">10.97.126.1/24</p></div>
-      <div class="bg-sand p-4"><p class="font-semibold">Status</p><p class="text-sm mt-1">Connected</p></div>
-    </div>
   </div>
 </main>
 </div>
@@ -131,7 +126,7 @@ const table = (title, rows) => `<h2 class="text-2xl font-medium mb-4">${title}</
 
 const views = {
   Instances: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Instances</h2>
-    <div class="flex">${['All','Running','Stopped'].map(f => `<button class="btn ${filter === f ? 'bg-sand' : ''}" data-act="filter" data-id="${f}">${f}</button>`).join('')}</div></div><ul class="grid sm:grid-cols-2 gap-4">${list()}</ul>`,
+    <div class="flex">${['All','Running','Stopped'].map(f => `<button class="btn ${filter === f ? 'bg-sand' : ''}" data-act="filter" data-id="${f}">${f}</button>`).join('')}</div></div><ul class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${list()}</ul>`,
   Images: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2><button class="btn dark" data-act="pull">Pull image<i data-lucide="download"></i></button></div>
     <div class="grid sm:grid-cols-2 gap-4">${['debian/12','ubuntu/24.04'].map(n => `<div class="bg-sand p-5 flex flex-col justify-between gap-4">
       <div class="flex items-start justify-between gap-2"><div><b class="text-lg font-semibold">${n}</b><p class="text-sm text-ink/60 mt-1">amd64 · container · auto-update on</p></div><span class="bg-paper px-2 py-1 text-xs font-medium">${items.filter(i => i.image === n).length} in use</span></div>

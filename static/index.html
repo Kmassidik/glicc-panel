@@ -138,8 +138,17 @@ async function api(path, opts = {}) {
   return data;
 }
 
+const PAGE_ROUTES = {
+  Instances: '/instances',
+  Images: '/images',
+  Storage: '/storage',
+  Networks: '/networks',
+  Operations: '/operations',
+  'Host & auth': '/host'
+};
+const ROUTE_PAGES = Object.fromEntries(Object.entries(PAGE_ROUTES).map(([k, v]) => [v, k]));
 let instances = [], images = [], pools = [], networks = [], ops = [], audit = [], host = null;
-let page = 'Instances', filter = 'All', query = '', armed = '';
+let page = ROUTE_PAGES[location.pathname] || 'Instances', filter = 'All', query = '', armed = '';
 
 function mapInstance(raw) {
   const st = raw.state || {};
@@ -292,7 +301,11 @@ function render() {
 }
 
 const actions = {
-  page: id => page = id,
+  page: id => {
+    page = id;
+    const target = PAGE_ROUTES[id] || '/';
+    if (location.pathname !== target) history.pushState(null, '', target);
+  },
   filter: id => filter = id,
   refresh: () => loadAll().then(() => toast('Refreshed live state')),
   new: () => dlg.showModal(),
@@ -406,6 +419,11 @@ $('pullForm').addEventListener('submit', async e => {
   } catch (err) {
     $('pullError').textContent = err.message;
   }
+});
+
+window.addEventListener('popstate', () => {
+  page = ROUTE_PAGES[location.pathname] || 'Instances';
+  render();
 });
 
 loadAll();

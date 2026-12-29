@@ -267,10 +267,23 @@ const views = {
       </div>`;
     }).join('') : '<div class="bg-sand p-6">No cached images found.</div>'}</div>`,
   Storage: () => {
-    const instDisks = instances.map(i => [i.name, `${i.status} · ${i.mem} GiB RAM`]);
+    const res = (host && host.resources) || {};
+    const diskBytes = (res.storage && res.storage.disks && res.storage.disks[0] && res.storage.disks[0].size) || 0;
+    const diskLabel = diskBytes ? `${Math.round(diskBytes / 1073741824)} GiB` : '—';
     return `<h2 class="text-2xl font-medium mb-6">Storage</h2>
-      <div class="grid sm:grid-cols-2 gap-4 mb-8">${pools.length ? pools.map(p => `<div class="bg-sand p-5 border border-ink/10"><div class="flex items-center justify-between"><b class="text-lg font-semibold">${esc(p.name)}</b><span class="bg-paper px-2 py-1 text-xs">${esc(p.driver)}</span></div><p class="text-sm text-ink/60 mt-2">${esc((p.config && p.config.source) || '')}</p><p class="text-xs text-ink/60 mt-2">Status: ${esc(p.status || 'Created')}</p></div>`).join('') : '<div class="bg-sand p-6">No storage pools.</div>'}</div>`
-      + table('Instances on storage', instDisks);
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
+        <div class="bg-sun p-5"><p class="text-xs text-ink/70 font-medium">Host disk</p><p class="text-3xl font-semibold mt-1">${esc(diskLabel)}</p></div>
+        <div class="bg-sand p-5 border border-ink/10"><p class="text-xs text-ink/60">Pools</p><p class="text-3xl font-semibold mt-1">${pools.length}</p></div>
+        <div class="bg-sand p-5 border border-ink/10"><p class="text-xs text-ink/60">Instances</p><p class="text-3xl font-semibold mt-1">${instances.length}</p></div>
+      </div>
+      <h3 class="text-lg font-medium mb-3">Pools</h3>
+      <div class="grid sm:grid-cols-2 gap-4 mb-8">${pools.length ? pools.map(p => `<div class="bg-sand p-5 border border-ink/10"><div class="flex items-center justify-between"><b class="text-lg font-semibold">${esc(p.name)}</b><span class="bg-paper px-2.5 py-1 text-xs font-medium">${esc(p.driver)}</span></div><p class="text-xs text-ink/60 mt-2 font-mono break-all">${esc((p.config && p.config.source) || '')}</p><p class="text-xs text-ink/70 mt-3"><b class="inline-block w-2 h-2 rounded-full bg-grape mr-1.5"></b>${esc(p.status || 'Created')}</p></div>`).join('') : '<div class="bg-sand p-6">No storage pools.</div>'}</div>
+      <h3 class="text-lg font-medium mb-3">Instances on storage</h3>
+      <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${instances.length ? instances.map(i => `<div class="bg-sand p-5 border border-ink/10 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between gap-2"><b class="font-semibold truncate">${esc(i.name)}</b><span class="bg-paper px-2 py-0.5 text-xs"><b class="inline-block w-1.5 h-1.5 rounded-full mr-1 ${i.on ? 'bg-grape' : 'bg-sun'}"></b>${esc(i.status)}</span></div>
+        <p class="text-xs text-ink/60">${esc(i.image)} · ${i.used} MiB / ${i.mem} GiB RAM</p>
+        <div class="h-2 bg-paper rounded-full overflow-hidden"><div class="h-full bg-grape rounded-full" style="width:${Math.min(100, i.used / (i.mem * 1024) * 100)}%"></div></div>
+      </div>`).join('') : '<div class="bg-sand p-6">No instances using storage yet.</div>'}</div>`;
   },
   Networks: () => `<h2 class="text-2xl font-medium mb-6">Networks</h2>
     <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${networks.length ? networks.map(n => `<div class="bg-sand p-5 border border-ink/10"><div class="flex items-center justify-between"><b class="text-lg font-semibold">${esc(n.name)}</b><span class="bg-paper px-2 py-1 text-xs">${esc(n.type || '')}</span></div><p class="text-sm text-ink/60 mt-2">${esc((n.config && n.config['ipv4.address']) || 'unmanaged')}</p></div>`).join('') : '<div class="bg-sand p-6">No networks.</div>'}</div>`,

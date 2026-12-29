@@ -79,3 +79,20 @@ impl Database {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sqlite_record_and_recent_ordering() {
+        let db = Database::open(":memory:").unwrap();
+        db.record("kur", "instance.create", "box-1");
+        db.record("kur", "console.open", "box-1");
+        let entries = db.recent(10);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].action, "console.open");
+        assert_eq!(entries[1].action, "instance.create");
+        assert_eq!(db.recent(1).len(), 1);
+    }
+}

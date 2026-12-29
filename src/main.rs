@@ -31,6 +31,7 @@ async fn main() {
         session_secret,
         incus: IncusClient::new(incus_socket.clone()),
         db,
+        limiter: Default::default(),
     };
 
     let app = build_app(state);

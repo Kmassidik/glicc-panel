@@ -40,3 +40,32 @@ pub fn extract_cookie(cookie_header: Option<&str>, name: &str) -> Option<String>
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_and_verify_roundtrip() {
+        let tok = sign_session("kur", "super-secret");
+        assert!(verify_session(&tok, "kur", "super-secret"));
+        assert!(!verify_session(&tok, "other", "super-secret"));
+        assert!(!verify_session(&tok, "kur", "wrong-secret"));
+        assert!(!verify_session(&format!("{tok}x"), "kur", "super-secret"));
+    }
+
+    #[test]
+    fn constant_time_compare() {
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"ab"));
+    }
+
+    #[test]
+    fn extract_cookie_parses_header() {
+        let hdr = Some("foo=bar; glicc_session=tok.123; baz=qux");
+        assert_eq!(extract_cookie(hdr, SESSION_COOKIE).as_deref(), Some("tok.123"));
+        assert_eq!(extract_cookie(hdr, "missing"), None);
+        assert_eq!(extract_cookie(None, SESSION_COOKIE), None);
+    }
+}

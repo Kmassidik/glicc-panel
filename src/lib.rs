@@ -12,10 +12,52 @@ use db::Database;
 use incus::IncusClient;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
 const LOGIN_HTML: &str = include_str!("../static/login.html");
 const CONSOLE_HTML: &str = include_str!("../static/console.html");
+
+const LOGIN_MAX_FAILS: usize = 8;
+const LOGIN_WINDOW_SECS: u64 = 60;
+
+#[derive(Clone, Default)]
+pub struct LoginLimiter {
+    fails: Arc<Mutex<Vec<u64>>>,
+}
+
+impl LoginLimiter {
+    fn now_secs() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    }
+
+    pub fn is_blocked(&self) -> bool {
+        let now = Self::now_secs();
+        let Ok(mut list) = self.fails.lock() else {
+            return false;
+        };
+        list.retain(|&t| now.saturating_sub(t) < LOGIN_WINDOW_SECS);
+        list.len() >= LOGIN_MAX_FAILS
+    }
+
+    pub fn record_fail(&self) {
+        let now = Self::now_secs();
+        if let Ok(mut list) = self.fails.lock() {
+            list.retain(|&t| now.saturating_sub(t) < LOGIN_WINDOW_SECS);
+            list.push(now);
+        }
+    }
+
+    pub fn reset(&self) {
+        if let Ok(mut list) = self.fails.lock() {
+            list.clear();
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -24,6 +66,7 @@ pub struct AppState {
     pub session_secret: String,
     pub incus: IncusClient,
     pub db: Database,
+    pub limiter: LoginLimiter,
 }
 
 impl AppState {
@@ -132,10 +175,23 @@ async fn login_submit(
     State(state): State<AppState>,
     Form(form): Form<LoginForm>,
 ) -> Response {
+    if state.limiter.is_blocked() {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Html(LOGIN_HTML.replace(
+                "<!--ERROR-->",
+                "<p class=\"bg-sun/60 px-4 py-3 text-sm font-medium\">Too many attempts. Try again in a minute.</p>",
+            )),
+        )
+            .into_response();
+    }
+
     let user_ok = constant_time_eq(form.username.as_bytes(), state.admin_user.as_bytes());
     let pass_ok = constant_time_eq(form.password.as_bytes(), state.admin_password.as_bytes());
 
     if !user_ok || !pass_ok {
+        state.limiter.record_fail();
+        state.record_audit("auth.failed", &form.username);
         return (
             StatusCode::UNAUTHORIZED,
             Html(LOGIN_HTML.replace(
@@ -146,6 +202,8 @@ async fn login_submit(
             .into_response();
     }
 
+    state.limiter.reset();
+    state.record_audit("auth.login", &form.username);
     let token = sign_session(&state.admin_user, &state.session_secret);
     let cookie = format!("{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800");
     (
@@ -215,6 +273,13 @@ async fn create_instance(
     if !is_authenticated(&headers, &state) {
         return unauthorized();
     }
+    if !valid_instance_name(&req.name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid instance name" })),
+        )
+            .into_response();
+    }
     let body = json!({
         "name": req.name,
         "type": req.instance_type,
@@ -227,7 +292,10 @@ async fn create_instance(
         }
     });
     match state.incus.post("/1.0/instances", body).await {
-        Ok(val) => (StatusCode::ACCEPTED, Json(val)).into_response(),
+        Ok(val) => {
+            state.record_audit("instance.create", &req.name);
+            (StatusCode::ACCEPTED, Json(val)).into_response()
+        }
         Err(e) => map_incus_err(e),
     }
 }
@@ -241,6 +309,13 @@ async fn instance_state(
     if !is_authenticated(&headers, &state) {
         return unauthorized();
     }
+    if !valid_instance_name(&name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid instance name" })),
+        )
+            .into_response();
+    }
     if !["start", "stop", "restart", "freeze", "unfreeze"].contains(&req.action.as_str()) {
         return (
             StatusCode::BAD_REQUEST,
@@ -251,7 +326,10 @@ async fn instance_state(
     let path = format!("/1.0/instances/{name}/state");
     let body = json!({ "action": req.action, "timeout": 30 });
     match state.incus.put(&path, body).await {
-        Ok(val) => (StatusCode::ACCEPTED, Json(val)).into_response(),
+        Ok(val) => {
+            state.record_audit(&format!("instance.{}", req.action), &name);
+            (StatusCode::ACCEPTED, Json(val)).into_response()
+        }
         Err(e) => map_incus_err(e),
     }
 }
@@ -264,9 +342,19 @@ async fn delete_instance(
     if !is_authenticated(&headers, &state) {
         return unauthorized();
     }
+    if !valid_instance_name(&name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid instance name" })),
+        )
+            .into_response();
+    }
     let path = format!("/1.0/instances/{name}");
     match state.incus.delete(&path).await {
-        Ok(val) => (StatusCode::ACCEPTED, Json(val)).into_response(),
+        Ok(val) => {
+            state.record_audit("instance.delete", &name);
+            (StatusCode::ACCEPTED, Json(val)).into_response()
+        }
         Err(e) => map_incus_err(e),
     }
 }

@@ -41,7 +41,7 @@ svg.lucide{width:16px;height:16px;flex:none}
     <span class="bg-sand px-4 h-10 flex items-center text-sm">32 cores</span>
     <span class="bg-sand px-4 h-10 flex items-center text-sm">720 GB free</span>
   </header>
-  <section class="relative mx-4 md:mx-8 mb-8 bg-sand grid xl:grid-cols-[1fr_auto] gap-8 p-8">
+  <section id="hero" class="relative mx-4 md:mx-8 mb-8 bg-sand grid xl:grid-cols-[1fr_auto] gap-8 p-8">
     <div>
       <p class="font-medium">Hi, Kur</p>
       <h1 id="head" class="text-4xl md:text-5xl font-medium leading-none mt-4 max-w-sm"></h1>
@@ -129,6 +129,7 @@ function render() {
   const icons = {Instances:'box', Images:'layers', 'Host & network':'network'};
   $('nav').innerHTML = Object.keys(views).map(k => `<button class="btn lg:w-full lg:!justify-start !h-12 ${page === k ? 'font-semibold' : 'text-ink/60'}" data-act="page" data-id="${k}"><i data-lucide="${icons[k]}" class="text-grape"></i>${k}</button>`).join('');
   $('head').textContent = `${running} of ${items.length} instances ${running === 1 ? 'is' : 'are'} running`;
+  $('hero').classList.toggle('hidden', page !== 'Instances');
   $('free').textContent = free();
   $('view').innerHTML = views[page]();
   lucide.createIcons();

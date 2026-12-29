@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>glicc-panel — Incus Control Plane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --bg-elev: #0f0f12;
+      --card: #121216;
+      --card-hover: #17171c;
+      --border: #23232a;
+      --border-strong: #2f2f38;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --subtle: #71717a;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.12);
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.12);
+      --radius: 10px;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 236px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 13px;
+      color: #fff;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.12) inset;
+    }
+    .brand-title { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 11px; color: var(--subtle); font-family: var(--mono); }
+
+    .nav-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--subtle);
+      padding: 8px 10px 6px;
+      font-weight: 600;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      text-align: left;
+      transition: all 0.12s ease;
+    }
+    .nav-item:hover { color: var(--text); background: #18181d; }
+    .nav-item.active {
+      color: var(--text);
+      background: #1a1a22;
+      border-color: var(--border);
+    }
+    .nav-left { display: flex; align-items: center; gap: 9px; }
+    .nav-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--subtle);
+      background: #18181e;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 1px 7px;
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      display: inline-block;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+    }
+    .dot.stopped { background: #52525b; box-shadow: none; }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      height: 60px;
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: rgba(9, 9, 11, 0.85);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1;
+      max-width: 340px;
+    }
+    .search-wrap input {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px 7px 32px;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.12s;
+    }
+    .search-wrap input:focus { border-color: var(--border-strong); }
+    .search-wrap svg {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--subtle);
+    }
+
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .host-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      white-space: nowrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .btn:hover { background: var(--card-hover); border-color: var(--border-strong); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 6px; }
+    .btn-danger { color: #f87171; }
+    .btn-danger:hover { background: var(--red-bg); border-color: rgba(239,68,68,0.35); }
+
+    .content { padding: 26px 28px 40px; max-width: 1160px; width: 100%; }
+
+    .page-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      gap: 12px;
+    }
+    .page-head h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+    .page-head p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    /* KPI grid */
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--subtle); }
+    .kpi-val {
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+      font-family: var(--mono);
+    }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Table card */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .filter-pills { display: flex; gap: 6px; }
+    .pill {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--subtle);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .pill.active {
+      background: #1d1d24;
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--subtle);
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 13px 16px;
+      border-bottom: 1px solid #1b1b22;
+      vertical-align: middle;
+      font-size: 13px;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--card-hover); }
+
+    .name-cell { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+    .mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 500;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: #18181f;
+      color: var(--muted);
+    }
+    .tag-ct { color: #60a5fa; border-color: rgba(59,130,246,0.3); background: rgba(59,130,246,0.08); }
+    .tag-vm { color: #c084fc; border-color: rgba(192,132,252,0.3); background: rgba(192,132,252,0.08); }
+
+    .state-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--green-bg);
+      color: #34d399;
+      font-weight: 500;
+    }
+    .state-badge.stopped { background: #1e1e24; color: #a1a1aa; }
+
+    .meter {
+      width: 96px;
+      height: 5px;
+      background: #1e1e26;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .meter > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+
+    .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+    /* Views */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Images grid */
+    .img-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 12px;
+    }
+    .img-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .img-title { font-weight: 600; font-family: var(--mono); font-size: 14px; }
+    .img-meta { font-size: 12px; color: var(--muted); }
+
+    /* Modal */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .modal-wide { max-width: 780px; }
+    .modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .modal-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field select {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      outline: none;
+    }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* Mock terminal */
+    .term {
+      background: #050507;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      padding: 14px 16px;
+      height: 360px;
+      overflow-y: auto;
+      color: #e4e4e7;
+    }
+    .term-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .term-prompt { color: #34d399; white-space: nowrap; }
+    .term-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f4f4f5;
+      font-family: var(--mono);
+      font-size: 12.5px;
+    }
+
+    @media (max-width: 860px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .host-pill { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">gp</div>
+        <div>
+          <div class="brand-title">glicc-panel</div>
+          <div class="brand-sub">dalang · incus 6.0</div>
+        </div>
+      </div>
+
+      <div class="nav-label">Compute</div>
+      <button class="nav-item active" data-view="instances">
+        <span class="nav-left">Instances</span>
+        <span class="nav-badge" id="navCount">2</span>
+      </button>
+      <button class="nav-item" data-view="images">
+        <span class="nav-left">Images</span>
+        <span class="nav-badge">2</span>
+      </button>
+
+      <div class="nav-label">Infrastructure</div>
+      <button class="nav-item" data-view="host">
+        <span class="nav-left">Host &amp; Network</span>
+      </button>
+
+      <div class="sidebar-footer">
+        <div class="status-line"><span class="dot"></span> incusd connected</div>
+        <div style="font-family:var(--mono);font-size:11px;">127.0.0.1:8443 · 0 MB VRAM</div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="search-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="search" type="text" placeholder="Filter instances by name or image..." />
+        </div>
+        <div class="top-actions">
+          <div class="host-pill">32c · 125 GiB RAM · 720G free</div>
+          <button class="btn btn-primary" onclick="openCreate()">+ New Instance</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Instances View -->
+        <section class="view active" id="view-instances">
+          <div class="page-head">
+            <div>
+              <h1>Instances</h1>
+              <p>Mock preview UI — actions work locally in your browser before wiring up the Incus API.</p>
+            </div>
+          </div>
+
+          <div class="kpis">
+            <div class="kpi">
+              <div class="kpi-label">Running</div>
+              <div class="kpi-val" id="kpiRunning">1</div>
+              <div class="kpi-sub">Active containers &amp; VMs</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Stopped</div>
+              <div class="kpi-val" id="kpiStopped">1</div>
+              <div class="kpi-sub">Ready to boot</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">RAM Allocated</div>
+              <div class="kpi-val" id="kpiRam">3.0 GiB</div>
+              <div class="kpi-sub">of 125 GiB host</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Cached Images</div>
+              <div class="kpi-val">2</div>
+              <div class="kpi-sub">debian/12 · ubuntu/24.04</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="filter-pills">
+                <button class="pill active" onclick="setFilter('all', this)">All</button>
+                <button class="pill" onclick="setFilter('running', this)">Running</button>
+                <button class="pill" onclick="setFilter('stopped', this)">Stopped</button>
+              </div>
+              <span class="mono">bridge: incusbr0 (10.97.126.1/24)</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>State</th>
+                  <th>Image</th>
+                  <th>IPv4</th>
+                  <th>Memory</th>
+                  <th style="text-align:right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Images View -->
+        <section class="view" id="view-images">
+          <div class="page-head">
+            <div>
+              <h1>Local Images</h1>
+              <p>Pre-cached in Incus on <span class="mono">dalang</span> for fast launches.</p>
+            </div>
+          </div>
+          <div class="img-grid">
+            <div class="img-card">
+              <div class="img-title">debian/12</div>
+              <div class="img-meta">Debian bookworm amd64 · Container · 106.40 MiB</div>
+              <div class="mono">6e40594156b7</div>
+              <div><button class="btn btn-sm btn-primary" onclick="openCreate('debian/12')">Launch from image</button></div>
+            </div>
+            <div class="img-card">
+              <div class="img-title">ubuntu/24.04</div>
+              <div class="img-meta">Ubuntu noble amd64 · Container · 136.26 MiB</div>
+              <div class="mono">0bb0b9f693c7</div>
+              <div><button class="btn btn-sm btn-primary" onclick="openCreate('ubuntu/24.04')">Launch from image</button></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Host View -->
+        <section class="view" id="view-host">
+          <div class="page-head">
+            <div>
+              <h1>Host &amp; Network</h1>
+              <p>Live snapshot of <span class="mono">dalang</span> infrastructure (mock view).</p>
+            </div>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><div class="kpi-label">CPUs</div><div class="kpi-val">32</div><div class="kpi-sub">2× Xeon E5-2665</div></div>
+            <div class="kpi"><div class="kpi-label">Memory</div><div class="kpi-val">125 GiB</div><div class="kpi-sub">~108 GiB free</div></div>
+            <div class="kpi"><div class="kpi-label">Storage Pool</div><div class="kpi-val">default</div><div class="kpi-sub">dir · 720G avail</div></div>
+            <div class="kpi"><div class="kpi-label">GPU VRAM Used</div><div class="kpi-val">0 MB</div><div class="kpi-sub">Strictly CPU/RAM panel</div></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Create Modal -->
+  <div class="backdrop" id="createModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>New Instance</span>
+        <button class="btn btn-sm" onclick="closeModal('createModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Name</label>
+          <input id="newName" type="text" placeholder="e.g. dev-box" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Image</label>
+            <select id="newImage">
+              <option value="debian/12">debian/12</option>
+              <option value="ubuntu/24.04">ubuntu/24.04</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Type</label>
+            <select id="newType">
+              <option value="CT">Container</option>
+              <option value="VM">Virtual Machine</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>vCPUs</label>
+            <input id="newCpu" type="number" min="1" max="16" value="2" />
+          </div>
+          <div class="field">
+            <label>Memory (GiB)</label>
+            <input id="newRam" type="number" min="1" max="32" value="2" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeModal('createModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="createInstance()">Create &amp; Start</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Terminal Modal -->
+  <div class="backdrop" id="termModal">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <span class="mono" id="termTitle">root@dev-box:~</span>
+        <button class="btn btn-sm" onclick="closeModal('termModal')">Disconnect</button>
+      </div>
+      <div class="term" id="termBody" onclick="document.getElementById('termInput').focus()">
+        <div style="color:#71717a;">Connected to Incus exec WebSocket (preview mock). Try: <span style="color:#e4e4e7;">ls</span>, <span style="color:#e4e4e7;">uname -a</span>, <span style="color:#e4e4e7;">free -h</span>, <span style="color:#e4e4e7;">clear</span></div>
+        <div id="termLog"></div>
+        <div class="term-input-row">
+          <span class="term-prompt" id="termPrompt">root@box:~#</span>
+          <input id="termInput" class="term-input" autocomplete="off" spellcheck="false" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let instances = [
+      { name: "sandbox-deb", type: "CT", state: "running", image: "debian/12", ip: "10.97.126.42", cpu: 2, ram: 2, usedPct: 18 },
+      { name: "lab-ubuntu", type: "CT", state: "stopped", image: "ubuntu/24.04", ip: "—", cpu: 2, ram: 1, usedPct: 0 }
+    ];
+    let filterState = "all";
+    let activeTerm = "sandbox-deb";
+
+    function render() {
+      const q = document.getElementById("search").value.toLowerCase();
+      const rows = instances.filter(i => {
+        if (filterState !== "all" && i.state !== filterState) return false;
+        return i.name.toLowerCase().includes(q) || i.image.toLowerCase().includes(q);
+      });
+
+      const tbody = document.getElementById("tbody");
+      tbody.innerHTML = rows.length ? rows.map(i => `
+        <tr>
+          <td>
+            <div class="name-cell">
+              <span class="tag ${i.type === 'CT' ? 'tag-ct' : 'tag-vm'}">${i.type}</span>
+              <span>${i.name}</span>
+            </div>
+          </td>
+          <td><span class="state-badge ${i.state === 'stopped' ? 'stopped' : ''}"><span class="dot ${i.state === 'stopped' ? 'stopped' : ''}"></span>${i.state}</span></td>
+          <td class="mono">${i.image}</td>
+          <td class="mono">${i.ip}</td>
+          <td>
+            <div class="mono">${i.state === 'running' ? Math.round(i.ram * i.usedPct / 100 * 1024) + ' MiB' : '0 MiB'} / ${i.ram} GiB</div>
+            <div class="meter"><span style="width:${i.state === 'running' ? i.usedPct : 0}%"></span></div>
+          </td>
+          <td>
+            <div class="row-actions">
+              <button class="btn btn-sm" onclick="toggleState('${i.name}')">${i.state === 'running' ? 'Stop' : 'Start'}</button>
+              <button class="btn btn-sm" ${i.state !== 'running' ? 'disabled style="opacity:.4;cursor:not-allowed"' : ''} onclick="openTerm('${i.name}')">Terminal</button>
+              <button class="btn btn-sm btn-danger" onclick="removeInstance('${i.name}')">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `).join("") : `<tr><td colspan="6" style="text-align:center;color:#71717a;padding:28px;">No instances match your filter.</td></tr>`;
+
+      const running = instances.filter(i => i.state === "running").length;
+      const ram = instances.reduce((s, i) => s + Number(i.ram), 0);
+      document.getElementById("kpiRunning").textContent = running;
+      document.getElementById("kpiStopped").textContent = instances.length - running;
+      document.getElementById("kpiRam").textContent = ram.toFixed(1) + " GiB";
+      document.getElementById("navCount").textContent = instances.length;
+    }
+
+    function setFilter(val, el) {
+      filterState = val;
+      document.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+      el.classList.add("active");
+      render();
+    }
+
+    function toggleState(name) {
+      const inst = instances.find(i => i.name === name);
+      if (!inst) return;
+      inst.state = inst.state === "running" ? "stopped" : "running";
+      inst.ip = inst.state === "running" ? "10.97.126." + (20 + Math.floor(Math.random() * 200)) : "—";
+      inst.usedPct = inst.state === "running" ? 14 : 0;
+      render();
+    }
+
+    function removeInstance(name) {
+      instances = instances.filter(i => i.name !== name);
+      render();
+    }
+
+    function openCreate(img) {
+      if (img) document.getElementById("newImage").value = img;
+      document.getElementById("newName").value = "";
+      document.getElementById("createModal").classList.add("open");
+      setTimeout(() => document.getElementById("newName").focus(), 40);
+    }
+
+    function createInstance() {
+      const name = document.getElementById("newName").value.trim() || ("box-" + Math.floor(Math.random() * 999));
+      const image = document.getElementById("newImage").value;
+      const type = document.getElementById("newType").value;
+      const cpu = Number(document.getElementById("newCpu").value) || 2;
+      const ram = Number(document.getElementById("newRam").value) || 2;
+      instances.unshift({
+        name, type, state: "running", image,
+        ip: "10.97.126." + (20 + Math.floor(Math.random() * 200)),
+        cpu, ram, usedPct: 11
+      });
+      closeModal("createModal");
+      render();
+    }
+
+    function openTerm(name) {
+      activeTerm = name;
+      document.getElementById("termTitle").textContent = "root@" + name + ":~";
+      document.getElementById("termPrompt").textContent = "root@" + name + ":~#";
+      document.getElementById("termLog").innerHTML = "";
+      document.getElementById("termModal").classList.add("open");
+      setTimeout(() => document.getElementById("termInput").focus(), 40);
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    document.getElementById("termInput").addEventListener("keydown", e => {
+      if (e.key !== "Enter") return;
+      const cmd = e.target.value.trim();
+      e.target.value = "";
+      const log = document.getElementById("termLog");
+      if (cmd === "clear") { log.innerHTML = ""; return; }
+      let out = "";
+      if (cmd === "ls") out = "app  docker-compose.yml  notes.md";
+      else if (cmd === "uname -a") out = `Linux ${activeTerm} 7.0.0-30-generic x86_64 GNU/Linux`;
+      else if (cmd === "free -h") out = "               total   used   free\nMem:           2.0Gi  312Mi  1.7Gi";
+      else if (cmd) out = `mock shell: '${cmd}' (will connect to Incus exec WS in v1)`;
+      log.innerHTML += `<div><span class="term-prompt">root@${activeTerm}:~#</span> ${cmd}</div>` + (out ? `<pre style="color:#a1a1aa;white-space:pre-wrap;margin:2px 0 6px;">${out}</pre>` : "");
+      const body = document.getElementById("termBody");
+      body.scrollTop = body.scrollHeight;
+    });
+
+    document.getElementById("search").addEventListener("input", render);
+    document.querySelectorAll(".nav-item").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+        document.getElementById("view-" + btn.dataset.view).classList.add("active");
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>

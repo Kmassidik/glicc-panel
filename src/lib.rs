@@ -142,6 +142,31 @@ struct SnapshotCreateReq {
 }
 
 #[derive(Deserialize)]
+struct PullImageReq {
+    alias: String,
+}
+
+#[derive(Deserialize)]
+struct CreateVolumeReq {
+    name: String,
+    #[serde(default = "default_vol_size")]
+    size_gib: u64,
+}
+
+fn default_vol_size() -> u64 {
+    10
+}
+
+fn valid_image_alias(alias: &str) -> bool {
+    !alias.is_empty()
+        && alias.len() <= 64
+        && !alias.contains("..")
+        && alias
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '-' | '_'))
+}
+
+#[derive(Deserialize)]
 struct StateActionReq {
     action: String,
 }
@@ -201,8 +226,11 @@ pub fn build_app(state: AppState) -> Router {
         .route("/api/instances/{name}/snapshots/{snap}", delete(delete_snapshot))
         .route("/api/instances/{name}", delete(delete_instance))
         .route("/api/images", get(list_images))
+        .route("/api/images/pull", post(pull_image))
         .route("/api/images/{fingerprint}", delete(delete_image))
         .route("/api/storage", get(list_storage))
+        .route("/api/storage/{pool}/volumes", get(list_volumes).post(create_volume))
+        .route("/api/storage/{pool}/volumes/{vol}", delete(delete_volume))
         .route("/api/networks", get(list_networks))
         .route("/api/operations", get(list_operations))
         .route("/api/host", get(host_info))
@@ -546,6 +574,126 @@ async fn list_images(State(state): State<AppState>, headers: HeaderMap) -> Respo
     }
     match state.incus.get("/1.0/images?recursion=1").await {
         Ok(val) => Json(val).into_response(),
+        Err(e) => map_incus_err(e),
+    }
+}
+
+async fn pull_image(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<PullImageReq>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    let alias = req.alias.trim();
+    if !valid_image_alias(alias) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid image alias" })),
+        )
+            .into_response();
+    }
+    let body = json!({
+        "auto_update": true,
+        "source": {
+            "type": "image",
+            "mode": "pull",
+            "server": "https://images.linuxcontainers.org",
+            "protocol": "simplestreams",
+            "alias": alias
+        }
+    });
+    match state.incus.post("/1.0/images", body).await {
+        Ok(val) => {
+            state.record_audit("image.pull", alias);
+            (StatusCode::ACCEPTED, Json(val)).into_response()
+        }
+        Err(e) => map_incus_err(e),
+    }
+}
+
+async fn list_volumes(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(pool): Path<String>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    if !valid_instance_name(&pool) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid pool name" })),
+        )
+            .into_response();
+    }
+    let path = format!("/1.0/storage-pools/{pool}/volumes/custom?recursion=1");
+    match state.incus.get(&path).await {
+        Ok(val) => Json(val).into_response(),
+        Err(e) => map_incus_err(e),
+    }
+}
+
+async fn create_volume(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(pool): Path<String>,
+    Json(req): Json<CreateVolumeReq>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    if !valid_instance_name(&pool) || !valid_instance_name(&req.name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid name" })),
+        )
+            .into_response();
+    }
+    if req.size_gib == 0 || req.size_gib > 4000 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid volume size" })),
+        )
+            .into_response();
+    }
+    let path = format!("/1.0/storage-pools/{pool}/volumes/custom");
+    let body = json!({
+        "name": req.name,
+        "type": "custom",
+        "config": { "size": format!("{}GiB", req.size_gib) }
+    });
+    match state.incus.post(&path, body).await {
+        Ok(val) => {
+            state.record_audit("volume.create", &format!("{pool}/{}", req.name));
+            (StatusCode::CREATED, Json(val)).into_response()
+        }
+        Err(e) => map_incus_err(e),
+    }
+}
+
+async fn delete_volume(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((pool, vol)): Path<(String, String)>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    if !valid_instance_name(&pool) || !valid_instance_name(&vol) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid name" })),
+        )
+            .into_response();
+    }
+    let path = format!("/1.0/storage-pools/{pool}/volumes/custom/{vol}");
+    match state.incus.delete(&path).await {
+        Ok(val) => {
+            state.record_audit("volume.delete", &format!("{pool}/{vol}"));
+            (StatusCode::OK, Json(val)).into_response()
+        }
         Err(e) => map_incus_err(e),
     }
 }

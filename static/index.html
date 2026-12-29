@@ -94,6 +94,28 @@ svg.lucide{width:16px;height:16px;flex:none}
   </form>
 </dialog>
 
+<dialog id="pullDlg" class="w-[calc(100%-32px)] max-w-sm p-0 bg-paper text-ink shadow-xl backdrop:bg-black/50">
+  <form id="pullForm">
+    <h2 class="bg-sun p-6 text-2xl font-semibold">Pull server image</h2>
+    <div class="grid gap-4 p-6">
+      <label class="grid gap-1.5 text-sm font-medium">Image alias
+        <input id="pullAlias" name="alias" class="field" required pattern="[a-zA-Z0-9./_\-]+" placeholder="alpine/edge">
+      </label>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <button type="button" class="btn h-8 px-2.5 bg-sand" onclick="document.getElementById('pullAlias').value='alpine/edge'">alpine/edge</button>
+        <button type="button" class="btn h-8 px-2.5 bg-sand" onclick="document.getElementById('pullAlias').value='debian/12'">debian/12</button>
+        <button type="button" class="btn h-8 px-2.5 bg-sand" onclick="document.getElementById('pullAlias').value='ubuntu/24.04'">ubuntu/24.04</button>
+        <button type="button" class="btn h-8 px-2.5 bg-sand" onclick="document.getElementById('pullAlias').value='rockylinux/9'">rockylinux/9</button>
+      </div>
+      <p id="pullError" class="text-sm font-medium" aria-live="polite"></p>
+    </div>
+    <div class="grid grid-cols-2 gap-4 px-6 pb-6">
+      <button type="button" class="btn bg-sand" onclick="document.getElementById('pullDlg').close()">Cancel</button>
+      <button type="submit" class="btn dark">Pull image</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" class="fixed bottom-4 right-4 z-50 hidden bg-ink text-paper px-4 py-3 text-sm font-medium shadow-lg"></div>
 <script>
 const $ = id => document.getElementById(id);
@@ -226,7 +248,7 @@ const table = (title, rows) => `<h2 class="text-xl font-medium mb-3">${esc(title
 const views = {
   Instances: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Instances</h2>
     <div class="flex">${['All','Running','Stopped'].map(f => `<button class="btn ${filter === f ? 'bg-sand' : ''}" data-act="filter" data-id="${f}">${f}</button>`).join('')}</div></div><ul class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${list()}</ul>`,
-  Images: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2></div>
+  Images: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2><button class="btn dark" data-act="openpull">Pull image<i data-lucide="download"></i></button></div>
     <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${images.length ? images.map(i => {
       const alias = (i.aliases && i.aliases[0] && i.aliases[0].name) || i.fingerprint.slice(0, 12);
       const mb = ((i.size || 0) / 1048576).toFixed(1);
@@ -274,6 +296,7 @@ const actions = {
   filter: id => filter = id,
   refresh: () => loadAll().then(() => toast('Refreshed live state')),
   new: () => dlg.showModal(),
+  openpull: () => document.getElementById('pullDlg').showModal(),
   launch: id => { $('imageSelect').value = id; dlg.showModal(); },
   power: async id => {
     const i = instances.find(x => x.name === id);
@@ -363,6 +386,25 @@ $('form').addEventListener('submit', async e => {
     setTimeout(loadAll, 1800);
   } catch (err) {
     $('error').textContent = err.message;
+  }
+});
+
+$('pullForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const alias = $('pullAlias').value.trim();
+  $('pullError').textContent = '';
+  try {
+    await api('/api/images/pull', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ alias })
+    });
+    document.getElementById('pullDlg').close();
+    e.target.reset();
+    toast(`Pulling ${alias}… check Operations for progress`);
+    setTimeout(loadAll, 2000);
+  } catch (err) {
+    $('pullError').textContent = err.message;
   }
 });
 

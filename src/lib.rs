@@ -3,18 +3,22 @@ pub mod db;
 pub mod incus;
 
 use auth::{constant_time_eq, extract_cookie, sign_session, verify_session, SESSION_COOKIE};
-use axum::extract::{Path, State};
+use axum::extract::ws::{Message as AxumWsMsg, WebSocket, WebSocketUpgrade};
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Form, Json, Router};
 use db::Database;
+use futures_util::{SinkExt, StreamExt};
 use incus::IncusClient;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::net::UnixStream;
+use tokio_tungstenite::tungstenite::Message as TungMsg;
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
 const LOGIN_HTML: &str = include_str!("../static/login.html");
@@ -212,6 +216,12 @@ async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
     res
 }
 
+#[derive(Deserialize)]
+struct ExecQuery {
+    #[serde(default)]
+    shell: Option<String>,
+}
+
 pub fn build_app(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
@@ -219,6 +229,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/logout", post(logout))
         .route("/", get(index_page))
         .route("/console/{name}", get(console_page))
+        .route("/ws/exec/{name}", get(exec_ws))
         .route("/api/audit", get(list_audit))
         .route("/api/instances", get(list_instances).post(create_instance))
         .route("/api/instances/{name}/state", post(instance_state))
@@ -323,6 +334,148 @@ async fn console_page(
         .replace("__INSTANCE__", &name)
         .replace("__USER__", &state.admin_user);
     Html(html).into_response()
+}
+
+async fn exec_ws(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    Query(q): Query<ExecQuery>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    if !valid_instance_name(&name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid instance name" })),
+        )
+            .into_response();
+    }
+    let shell = match q.shell.as_deref() {
+        Some("/bin/sh") => "/bin/sh",
+        _ => "/bin/bash",
+    }
+    .to_string();
+
+    state.record_audit("console.exec", &name);
+    ws.on_upgrade(move |socket| handle_exec_ws(socket, state, name, shell))
+}
+
+async fn handle_exec_ws(mut client_ws: WebSocket, state: AppState, name: String, shell: String) {
+    let exec_body = json!({
+        "command": [shell],
+        "environment": {
+            "HOME": "/root",
+            "TERM": "xterm-256color",
+            "USER": "root"
+        },
+        "wait-for-websocket": true,
+        "interactive": true,
+        "width": 100,
+        "height": 30
+    });
+
+    let path = format!("/1.0/instances/{name}/exec");
+    let resp = match state.incus.post(&path, exec_body).await {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = client_ws
+                .send(AxumWsMsg::Text(format!("\r\n[error] {e}\r\n").into()))
+                .await;
+            return;
+        }
+    };
+
+    let op = resp
+        .get("operation")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let secret = resp
+        .pointer("/metadata/metadata/fds/0")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+
+    if op.is_empty() || secret.is_empty() {
+        let _ = client_ws
+            .send(AxumWsMsg::Text(
+                "\r\n[error] missing exec operation/secret from Incus\r\n".into(),
+            ))
+            .await;
+        return;
+    }
+
+    let unix = match UnixStream::connect(state.incus.socket_path()).await {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = client_ws
+                .send(AxumWsMsg::Text(
+                    format!("\r\n[error] socket connect failed: {e}\r\n").into(),
+                ))
+                .await;
+            return;
+        }
+    };
+
+    let ws_url = format!("ws://localhost{op}/websocket?secret={secret}");
+    let (incus_ws, _) = match tokio_tungstenite::client_async(&ws_url, unix).await {
+        Ok(pair) => pair,
+        Err(e) => {
+            let _ = client_ws
+                .send(AxumWsMsg::Text(
+                    format!("\r\n[error] Incus WS handshake failed: {e}\r\n").into(),
+                ))
+                .await;
+            return;
+        }
+    };
+
+    let (mut cli_tx, mut cli_rx) = client_ws.split();
+    let (mut inc_tx, mut inc_rx) = incus_ws.split();
+
+    let c2i = tokio::spawn(async move {
+        while let Some(Ok(msg)) = cli_rx.next().await {
+            match msg {
+                AxumWsMsg::Text(t) => {
+                    if inc_tx.send(TungMsg::Binary(t.as_bytes().to_vec().into())).await.is_err() {
+                        break;
+                    }
+                }
+                AxumWsMsg::Binary(b) => {
+                    if inc_tx.send(TungMsg::Binary(b)).await.is_err() {
+                        break;
+                    }
+                }
+                AxumWsMsg::Close(_) => break,
+                _ => {}
+            }
+        }
+    });
+
+    let i2c = tokio::spawn(async move {
+        while let Some(Ok(msg)) = inc_rx.next().await {
+            match msg {
+                TungMsg::Binary(b) => {
+                    if cli_tx.send(AxumWsMsg::Binary(b)).await.is_err() {
+                        break;
+                    }
+                }
+                TungMsg::Text(t) => {
+                    if cli_tx.send(AxumWsMsg::Text(t.to_string().into())).await.is_err() {
+                        break;
+                    }
+                }
+                TungMsg::Close(_) => break,
+                _ => {}
+            }
+        }
+    });
+
+    tokio::select! {
+        _ = c2i => {},
+        _ = i2c => {},
+    }
 }
 
 async fn list_audit(State(state): State<AppState>, headers: HeaderMap) -> Response {

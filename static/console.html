@@ -75,36 +75,47 @@ svg.lucide{width:15px;height:15px;flex:none}
     fitAddon.fit();
     window.addEventListener('resize', () => fitAddon.fit());
 
-    const prompt = () => `\x1b[33m${user}@${instance}\x1b[0m:\x1b[35m~\x1b[0m# `;
-    term.writeln(`\x1b[1;33mglicc-panel console\x1b[0m — ${instance} (audited as ${user})`);
-    term.writeln(`\x1b[90mAuthenticated session logged. Ready for live Incus exec WebSocket.\x1b[0m\r\n`);
-    term.write(prompt());
+    const dot = document.getElementById('statusDot');
+    const stText = document.getElementById('statusText');
+    const shellSel = document.getElementById('shellSel');
+    let ws = null;
 
-    let line = '';
+    function connect() {
+      if (ws) { try { ws.close(); } catch (_) {} }
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${proto}//${location.host}/ws/exec/${encodeURIComponent(instance)}?shell=${encodeURIComponent(shellSel.value)}`;
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-sun shrink-0';
+      stText.textContent = 'connecting…';
+      ws = new WebSocket(url);
+      ws.binaryType = 'arraybuffer';
+
+      ws.onopen = () => {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-green-400 shrink-0';
+        stText.textContent = 'connected';
+        term.focus();
+      };
+      ws.onmessage = e => {
+        if (e.data instanceof ArrayBuffer) term.write(new Uint8Array(e.data));
+        else term.write(e.data);
+      };
+      ws.onclose = () => {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400 shrink-0';
+        stText.textContent = 'disconnected';
+        term.writeln('\r\n\x1b[90m[session closed]\x1b[0m');
+      };
+      ws.onerror = () => {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400 shrink-0';
+        stText.textContent = 'error';
+      };
+    }
+
     term.onData(data => {
-      for (const ch of data) {
-        if (ch === '\r') {
-          term.write('\r\n');
-          const cmd = line.trim();
-          line = '';
-          if (cmd === 'clear') term.clear();
-          else if (cmd === 'whoami') term.writeln(user);
-          else if (cmd === 'hostname') term.writeln(instance);
-          else if (cmd === 'uname -a') term.writeln(`Linux ${instance} 7.0.0-30-generic x86_64 GNU/Linux`);
-          else if (cmd === 'help') term.writeln('Commands: whoami, hostname, uname -a, clear, exit');
-          else if (cmd === 'exit') { location.href = '/'; return; }
-          else if (cmd) term.writeln(`\x1b[90m${cmd}: live exec WebSocket wiring comes next\x1b[0m`);
-          term.write(prompt());
-        } else if (ch === '\u007f') {
-          if (line.length > 0) { line = line.slice(0, -1); term.write('\b \b'); }
-        } else if (ch >= ' ') {
-          line += ch;
-          term.write(ch);
-        }
-      }
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
     });
 
-    document.getElementById('clearBtn').addEventListener('click', () => { term.clear(); term.write(prompt()); term.focus(); });
+    shellSel.addEventListener('change', () => { term.clear(); connect(); });
+    document.getElementById('clearBtn').addEventListener('click', () => { term.clear(); term.focus(); });
+    connect();
   </script>
 </body>
 </html>

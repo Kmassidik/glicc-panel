@@ -15,6 +15,10 @@ impl IncusClient {
         Self { socket_path }
     }
 
+    pub fn socket_path(&self) -> &str {
+        &self.socket_path
+    }
+
     pub async fn request(
         &self,
         method: Method,

@@ -1,3 +1,4 @@
+use glicc_panel::db::Database;
 use glicc_panel::incus::IncusClient;
 use glicc_panel::{build_app, AppState};
 use std::env;
@@ -21,12 +22,15 @@ async fn main() {
     let session_secret = env::var("SESSION_SECRET")
         .expect("SESSION_SECRET must be set in environment or .env");
 
+    let db_path = env::var("DB_PATH").unwrap_or_else(|_| "./data/glicc-panel.db".to_string());
+    let db = Database::open(&db_path).expect("failed to open SQLite database");
+
     let state = AppState {
         admin_user,
         admin_password,
         session_secret,
         incus: IncusClient::new(incus_socket.clone()),
-        audit: Default::default(),
+        db,
     };
 
     let app = build_app(state);

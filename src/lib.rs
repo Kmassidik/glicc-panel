@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod db;
 pub mod incus;
 
 use auth::{constant_time_eq, extract_cookie, sign_session, verify_session, SESSION_COOKIE};
@@ -7,24 +8,14 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Form, Json, Router};
+use db::Database;
 use incus::IncusClient;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
 const LOGIN_HTML: &str = include_str!("../static/login.html");
 const CONSOLE_HTML: &str = include_str!("../static/console.html");
-
-#[derive(Clone, Serialize)]
-pub struct AuditEntry {
-    pub ts: u64,
-    pub user: String,
-    pub action: String,
-    pub target: String,
-}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -32,24 +23,12 @@ pub struct AppState {
     pub admin_password: String,
     pub session_secret: String,
     pub incus: IncusClient,
-    pub audit: Arc<Mutex<VecDeque<AuditEntry>>>,
+    pub db: Database,
 }
 
 impl AppState {
     pub fn record_audit(&self, action: &str, target: &str) {
-        let ts = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        if let Ok(mut log) = self.audit.lock() {
-            log.push_front(AuditEntry {
-                ts,
-                user: self.admin_user.clone(),
-                action: action.to_string(),
-                target: target.to_string(),
-            });
-            log.truncate(100);
-        }
+        self.db.record(&self.admin_user, action, target);
     }
 }
 
@@ -214,11 +193,7 @@ async fn list_audit(State(state): State<AppState>, headers: HeaderMap) -> Respon
     if !is_authenticated(&headers, &state) {
         return unauthorized();
     }
-    let entries: Vec<AuditEntry> = state
-        .audit
-        .lock()
-        .map(|l| l.iter().cloned().collect())
-        .unwrap_or_default();
+    let entries = state.db.recent(100);
     Json(json!({ "entries": entries })).into_response()
 }
 

@@ -1,3 +1,4 @@
+use glicc_panel::db::Database;
 use glicc_panel::incus::IncusClient;
 use glicc_panel::{build_app, AppState};
 use reqwest::redirect::Policy;
@@ -9,7 +10,7 @@ async fn spawn_test_app() -> String {
         admin_password: "test-secret-password".to_string(),
         session_secret: "0123456789abcdef0123456789abcdef".to_string(),
         incus: IncusClient::new("/nonexistent/incus.socket".to_string()),
-        audit: Default::default(),
+        db: Database::open(":memory:").unwrap(),
     };
     let app = build_app(state);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

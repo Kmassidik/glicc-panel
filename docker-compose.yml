@@ -6,7 +6,10 @@ services:
     network_mode: host
     env_file:
       - .env
+    environment:
+      - DB_PATH=/app/data/glicc-panel.db
     volumes:
+      - ./data:/app/data
       - /var/lib/incus/unix.socket:/var/lib/incus/unix.socket
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/5000'"]

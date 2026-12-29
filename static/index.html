@@ -62,13 +62,29 @@ svg.lucide{width:16px;height:16px;flex:none}
 </main>
 </div>
 
-<dialog id="dlg" class="w-[calc(100%-32px)] max-w-sm p-0 bg-paper text-ink shadow-xl backdrop:bg-black/50">
+<dialog id="dlg" class="w-[calc(100%-32px)] max-w-lg p-0 bg-paper text-ink shadow-xl backdrop:bg-black/50">
   <form id="form">
     <h2 class="bg-sun p-6 text-2xl font-semibold">New instance</h2>
     <div class="grid gap-4 p-6">
-      <label class="grid gap-2 text-sm font-medium">Name<input name="name" class="field" required pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*" placeholder="web-01"></label>
-      <label class="grid gap-2 text-sm font-medium">Image<select id="imageSelect" name="image" class="field"></select></label>
-      <label class="grid gap-2 text-sm font-medium">Memory (GiB)<input name="mem" type="number" min="1" max="64" value="2" class="field" required></label>
+      <div class="grid sm:grid-cols-2 gap-4">
+        <label class="grid gap-1.5 text-sm font-medium">Name<input name="name" class="field" required pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*" placeholder="web-01"></label>
+        <label class="grid gap-1.5 text-sm font-medium">Type<select name="instance_type" class="field"><option value="container">Container</option><option value="virtual-machine">Virtual Machine</option></select></label>
+      </div>
+      <label class="grid gap-1.5 text-sm font-medium">Image<select id="imageSelect" name="image" class="field"></select></label>
+      <div class="grid grid-cols-3 gap-3">
+        <label class="grid gap-1.5 text-sm font-medium">vCPU<input name="cpu" type="number" min="1" max="32" value="2" class="field" required></label>
+        <label class="grid gap-1.5 text-sm font-medium">RAM (GiB)<input name="mem" type="number" min="1" max="128" value="2" class="field" required></label>
+        <label class="grid gap-1.5 text-sm font-medium">Disk (GiB)<input name="disk" type="number" min="1" max="2000" value="20" class="field" required></label>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-4">
+        <label class="grid gap-1.5 text-sm font-medium">Storage pool<select id="poolSelect" name="pool" class="field"></select></label>
+        <label class="grid gap-1.5 text-sm font-medium">Network bridge<select id="netSelect" name="network" class="field"></select></label>
+      </div>
+      <label class="grid gap-1.5 text-sm font-medium">SSH public key <span class="text-xs text-ink/50 font-normal">(optional, cloud images)</span><input name="ssh_key" class="field text-xs" placeholder="ssh-ed25519 AAAA..."></label>
+      <div class="flex flex-wrap gap-5 text-sm pt-1">
+        <label class="flex items-center gap-2"><input name="start" type="checkbox" checked class="w-4 h-4 accent-[#282624]">Start immediately</label>
+        <label class="flex items-center gap-2"><input name="autostart" type="checkbox" class="w-4 h-4 accent-[#282624]">Auto-start on boot</label>
+      </div>
       <p id="error" class="text-sm font-medium text-ink" aria-live="polite"></p>
     </div>
     <div class="grid grid-cols-2 gap-4 px-6 pb-6">
@@ -163,6 +179,11 @@ async function loadAll() {
       return `<option value="${esc(alias)}">${esc(alias)}</option>`;
     });
     sel.innerHTML = opts.length ? opts.join('') : '<option value="debian/12">debian/12</option>';
+    const pSel = $('poolSelect');
+    pSel.innerHTML = pools.length ? pools.map(p => `<option value="${esc(p.name)}">${esc(p.name)} (${esc(p.driver)})</option>`).join('') : '<option value="default">default</option>';
+    const nSel = $('netSelect');
+    const bridges = networks.filter(n => n.type === 'bridge');
+    nSel.innerHTML = (bridges.length ? bridges : networks).map(n => `<option value="${esc(n.name)}">${esc(n.name)}</option>`).join('') || '<option value="incusbr0">incusbr0</option>';
     render();
   } catch (e) {
     toast(e.message || 'Failed to load data');
@@ -190,6 +211,7 @@ const card = i => `
   </div>
   <div class="flex flex-wrap gap-2 pt-2 border-t border-ink/10">
     <button class="btn dark flex-1" data-act="power" data-id="${esc(i.name)}">${i.on ? 'Stop' : 'Start'}</button>
+    <button class="btn bg-paper" data-act="restart" data-id="${esc(i.name)}" ${i.on ? '' : 'disabled'} aria-label="Restart ${esc(i.name)}"><i data-lucide="rotate-cw"></i></button>
     <a class="btn bg-paper flex-1 ${i.on ? '' : 'opacity-30 pointer-events-none'}" href="/console/${encodeURIComponent(i.name)}">Console<i data-lucide="terminal"></i></a>
     <button class="btn ${armed === i.name ? 'bg-sun' : 'bg-paper'}" data-act="del" data-id="${esc(i.name)}" aria-label="Delete ${esc(i.name)}">${armed === i.name ? 'Confirm' : '<i data-lucide="trash-2"></i>'}</button>
   </div>
@@ -267,6 +289,17 @@ const actions = {
       setTimeout(loadAll, 1200);
     } catch (e) { toast(e.message); }
   },
+  restart: async id => {
+    try {
+      await api(`/api/instances/${encodeURIComponent(id)}/state`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ action: 'restart' })
+      });
+      toast(`restart sent to ${id}`);
+      setTimeout(loadAll, 1200);
+    } catch (e) { toast(e.message); }
+  },
   del: async id => {
     if (armed !== id) { armed = id; return; }
     try {
@@ -303,17 +336,30 @@ $('search').addEventListener('input', e => {
 
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
-  const data = Object.fromEntries(new FormData(e.target));
+  const fd = new FormData(e.target);
+  const name = String(fd.get('name') || '').trim();
   $('error').textContent = '';
   try {
     await api('/api/instances', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ name: data.name.trim(), image: data.image, memory_gib: Number(data.mem) || 2 })
+      body: JSON.stringify({
+        name,
+        image: String(fd.get('image') || 'debian/12'),
+        instance_type: String(fd.get('instance_type') || 'container'),
+        cpu: Number(fd.get('cpu')) || 2,
+        memory_gib: Number(fd.get('mem')) || 2,
+        disk_gib: Number(fd.get('disk')) || 20,
+        pool: String(fd.get('pool') || 'default'),
+        network: String(fd.get('network') || 'incusbr0'),
+        start: fd.get('start') === 'on',
+        autostart: fd.get('autostart') === 'on',
+        ssh_key: String(fd.get('ssh_key') || '').trim() || null
+      })
     });
     dlg.close();
     e.target.reset();
-    toast(`Creating ${data.name}…`);
+    toast(`Provisioning ${name}…`);
     setTimeout(loadAll, 1800);
   } catch (err) {
     $('error').textContent = err.message;

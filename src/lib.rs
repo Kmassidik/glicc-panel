@@ -96,18 +96,49 @@ struct LoginForm {
 struct CreateInstanceReq {
     name: String,
     image: String,
+    #[serde(default = "default_cpu")]
+    cpu: u32,
     #[serde(default = "default_mem")]
     memory_gib: u64,
+    #[serde(default = "default_disk")]
+    disk_gib: u64,
     #[serde(default = "default_type")]
     instance_type: String,
+    #[serde(default)]
+    pool: Option<String>,
+    #[serde(default)]
+    network: Option<String>,
+    #[serde(default)]
+    autostart: bool,
+    #[serde(default = "default_true")]
+    start: bool,
+    #[serde(default)]
+    ssh_key: Option<String>,
+}
+
+fn default_cpu() -> u32 {
+    2
 }
 
 fn default_mem() -> u64 {
     2
 }
 
+fn default_disk() -> u64 {
+    20
+}
+
+fn default_true() -> bool {
+    true
+}
+
 fn default_type() -> String {
     "container".to_string()
+}
+
+#[derive(Deserialize)]
+struct SnapshotCreateReq {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -166,6 +197,8 @@ pub fn build_app(state: AppState) -> Router {
         .route("/api/audit", get(list_audit))
         .route("/api/instances", get(list_instances).post(create_instance))
         .route("/api/instances/{name}/state", post(instance_state))
+        .route("/api/instances/{name}/snapshots", get(list_snapshots).post(create_snapshot))
+        .route("/api/instances/{name}/snapshots/{snap}", delete(delete_snapshot))
         .route("/api/instances/{name}", delete(delete_instance))
         .route("/api/images", get(list_images))
         .route("/api/images/{fingerprint}", delete(delete_image))
@@ -297,12 +330,70 @@ async fn create_instance(
         )
             .into_response();
     }
+    if !["container", "virtual-machine"].contains(&req.instance_type.as_str()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid instance type" })),
+        )
+            .into_response();
+    }
+    if req.cpu == 0 || req.cpu > 64 || req.memory_gib == 0 || req.memory_gib > 256 || req.disk_gib == 0 || req.disk_gib > 4000 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "resource limits out of range" })),
+        )
+            .into_response();
+    }
+
+    let mut config = serde_json::Map::new();
+    config.insert("limits.cpu".into(), json!(req.cpu.to_string()));
+    config.insert("limits.memory".into(), json!(format!("{}GiB", req.memory_gib)));
+    if req.autostart {
+        config.insert("boot.autostart".into(), json!("true"));
+    }
+    if let Some(key) = req.ssh_key.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let user_data = format!("#cloud-config\nssh_authorized_keys:\n  - {key}\n");
+        config.insert("cloud-init.user-data".into(), json!(user_data));
+    }
+
+    let mut devices = serde_json::Map::new();
+    let pool_name = req
+        .pool
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && valid_instance_name(s))
+        .unwrap_or("default");
+    devices.insert(
+        "root".into(),
+        json!({
+            "type": "disk",
+            "path": "/",
+            "pool": pool_name,
+            "size": format!("{}GiB", req.disk_gib)
+        }),
+    );
+    if let Some(net) = req
+        .network
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && valid_instance_name(s))
+    {
+        devices.insert(
+            "eth0".into(),
+            json!({
+                "type": "nic",
+                "nictype": "bridged",
+                "parent": net
+            }),
+        );
+    }
+
     let body = json!({
         "name": req.name,
         "type": req.instance_type,
-        "config": {
-            "limits.memory": format!("{}GiB", req.memory_gib)
-        },
+        "start": req.start,
+        "config": Value::Object(config),
+        "devices": Value::Object(devices),
         "source": {
             "type": "image",
             "alias": req.image
@@ -311,6 +402,79 @@ async fn create_instance(
     match state.incus.post("/1.0/instances", body).await {
         Ok(val) => {
             state.record_audit("instance.create", &req.name);
+            (StatusCode::ACCEPTED, Json(val)).into_response()
+        }
+        Err(e) => map_incus_err(e),
+    }
+}
+
+async fn list_snapshots(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    if !valid_instance_name(&name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid instance name" })),
+        )
+            .into_response();
+    }
+    let path = format!("/1.0/instances/{name}/snapshots?recursion=1");
+    match state.incus.get(&path).await {
+        Ok(val) => Json(val).into_response(),
+        Err(e) => map_incus_err(e),
+    }
+}
+
+async fn create_snapshot(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    Json(req): Json<SnapshotCreateReq>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    if !valid_instance_name(&name) || !valid_instance_name(&req.name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid name" })),
+        )
+            .into_response();
+    }
+    let path = format!("/1.0/instances/{name}/snapshots");
+    match state.incus.post(&path, json!({ "name": req.name })).await {
+        Ok(val) => {
+            state.record_audit("snapshot.create", &format!("{name}/{}", req.name));
+            (StatusCode::ACCEPTED, Json(val)).into_response()
+        }
+        Err(e) => map_incus_err(e),
+    }
+}
+
+async fn delete_snapshot(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((name, snap)): Path<(String, String)>,
+) -> Response {
+    if !is_authenticated(&headers, &state) {
+        return unauthorized();
+    }
+    if !valid_instance_name(&name) || !valid_instance_name(&snap) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid name" })),
+        )
+            .into_response();
+    }
+    let path = format!("/1.0/instances/{name}/snapshots/{snap}");
+    match state.incus.delete(&path).await {
+        Ok(val) => {
+            state.record_audit("snapshot.delete", &format!("{name}/{snap}"));
             (StatusCode::ACCEPTED, Json(val)).into_response()
         }
         Err(e) => map_incus_err(e),

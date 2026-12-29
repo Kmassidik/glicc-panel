@@ -81,8 +81,16 @@ svg.lucide{width:16px;height:16px;flex:none}
   </form>
 </dialog>
 
+<div id="toast" class="fixed bottom-4 right-4 z-50 hidden bg-ink text-paper px-4 py-3 text-sm font-medium shadow-lg"></div>
 <script>
 const $ = id => document.getElementById(id);
+const toast = msg => {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.classList.add('hidden'), 2800);
+};
 const dlg = $('dlg');
 let items = [
   {name:'sandbox-deb',image:'debian/12',ip:'10.97.126.42',used:369,mem:2,on:true},
@@ -160,7 +168,7 @@ const actions = {
   filter: id => filter = id,
   shell: id => shell = shell === id ? '' : id,
   new: () => dlg.showModal(),
-  pull: () => alert('Mock: pull image from images: remote'),
+  pull: () => toast('Image pulling will be connected to the Incus API next.'),
   power: id => {
     const i = items.find(x => x.name === id);
     i.on = !i.on;

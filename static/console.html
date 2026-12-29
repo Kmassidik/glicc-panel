@@ -39,6 +39,7 @@ svg.lucide{width:15px;height:15px;flex:none}
         <option value="/bin/sh">sh</option>
       </select>
       <button id="clearBtn" class="h-9 px-3 bg-white/10 hover:bg-white/20 text-xs font-medium">Clear</button>
+      <button id="connBtn" class="h-9 px-3 bg-grape hover:bg-grape/80 text-xs font-medium">Disconnect</button>
     </div>
   </header>
 
@@ -78,6 +79,7 @@ svg.lucide{width:15px;height:15px;flex:none}
     const dot = document.getElementById('statusDot');
     const stText = document.getElementById('statusText');
     const shellSel = document.getElementById('shellSel');
+    const connBtn = document.getElementById('connBtn');
     let ws = null;
 
     function connect() {
@@ -86,12 +88,14 @@ svg.lucide{width:15px;height:15px;flex:none}
       const url = `${proto}//${location.host}/ws/exec/${encodeURIComponent(instance)}?shell=${encodeURIComponent(shellSel.value)}`;
       dot.className = 'w-2.5 h-2.5 rounded-full bg-sun shrink-0';
       stText.textContent = 'connecting…';
+      connBtn.textContent = 'Disconnect';
       ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
 
       ws.onopen = () => {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-green-400 shrink-0';
         stText.textContent = 'connected';
+        connBtn.textContent = 'Disconnect';
         term.focus();
       };
       ws.onmessage = e => {
@@ -101,6 +105,7 @@ svg.lucide{width:15px;height:15px;flex:none}
       ws.onclose = () => {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400 shrink-0';
         stText.textContent = 'disconnected';
+        connBtn.textContent = 'Reconnect';
         term.writeln('\r\n\x1b[90m[session closed]\x1b[0m');
       };
       ws.onerror = () => {
@@ -108,6 +113,15 @@ svg.lucide{width:15px;height:15px;flex:none}
         stText.textContent = 'error';
       };
     }
+
+    connBtn.addEventListener('click', () => {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        ws.close();
+      } else {
+        term.clear();
+        connect();
+      }
+    });
 
     term.onData(data => {
       if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="only light">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>glicc-panel</title>
+<meta name="claude:search" content="A warm, light mock control panel for Incus containers with cream and beige blocks, yellow and purple accents and line drawings. Start, stop, create, filter and delete instances and see host details.">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>tailwind.config={theme:{extend:{colors:{ink:'#282624',paper:'#fbf8ee',sand:'#eeead7',sun:'#f6c244',grape:'#8266bc'},fontFamily:{sans:['Inter Tight','Arial','sans-serif']}}}}</script>
+<style>
+:root{color-scheme:only light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:focus-visible{outline:2px solid #8266bc;outline-offset:2px}
+svg.lucide{width:16px;height:16px;flex:none}
+</style>
+<style type="text/tailwindcss">
+.btn{@apply h-10 px-4 flex items-center justify-center gap-2 text-sm font-medium disabled:opacity-30}
+.dark{@apply bg-ink text-white hover:bg-grape}
+.field{@apply h-12 w-full px-4 bg-paper border border-ink/20}
+</style>
+</head>
+<body class="bg-paper text-ink font-sans tracking-tight">
+<div class="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
+<aside class="flex flex-col border-b lg:border-b-0 lg:border-r border-ink/10 lg:sticky lg:top-0 lg:h-screen">
+  <div class="p-8 text-3xl font-semibold">glicc-panel</div>
+  <nav id="nav" class="flex flex-wrap lg:block px-4"></nav>
+  <div class="hidden lg:block mt-auto m-4 p-6 bg-sun text-center">
+    <div id="free" class="text-5xl font-semibold"></div>
+    <div class="text-lg font-medium leading-6 mt-2">GiB of memory left</div>
+    <button class="btn w-full mt-6 bg-white" data-act="page" data-id="Host & auth">View host<i data-lucide="arrow-up-right"></i></button>
+    <form method="post" action="/logout" class="mt-2"><button type="submit" class="btn w-full bg-ink text-white hover:bg-grape">Log out</button></form>
+  </div>
+</aside>
+<main class="min-w-0 relative overflow-hidden">
+  <svg class="absolute top-0 left-0 w-full h-32 pointer-events-none" viewBox="0 0 1000 128" preserveAspectRatio="none" fill="none" stroke="#f6c244" stroke-width="2" aria-hidden="true"><path d="M0 0Q80 80 200 128M620 128Q700 60 720 0"/></svg>
+  <header class="relative flex flex-wrap items-center gap-4 p-8">
+    <label class="flex flex-1 min-w-[200px] items-center gap-4"><i data-lucide="search"></i><input id="search" aria-label="Filter instances" placeholder="Search instances or images" class="h-10 w-full bg-transparent"></label>
+    <span class="bg-sand px-4 h-10 flex items-center text-sm">32 cores</span>
+    <span class="bg-sand px-4 h-10 flex items-center text-sm">720 GB free</span>
+  </header>
+  <section id="hero" class="relative mx-4 md:mx-8 mb-8 bg-sand p-8">
+    <div>
+      <p class="font-medium">Hi, Kur</p>
+      <h1 id="head" class="text-4xl md:text-5xl font-medium leading-none mt-4 max-w-lg"></h1>
+      <button class="btn dark mt-8" data-act="new">New instance<i data-lucide="arrow-up-right"></i></button>
+    </div>
+  </section>
+  <div class="grid xl:grid-cols-[1fr_320px] border-t border-ink/10">
+    <div id="view" class="p-8 min-w-0"></div>
+    <div class="p-8 border-t xl:border-t-0 xl:border-l border-ink/10">
+      <h2 class="text-2xl font-medium mb-4">Network</h2>
+      <div class="bg-sand p-4 mb-2"><p class="font-semibold">incusbr0</p><p class="text-sm mt-1">10.97.126.1/24</p></div>
+      <div class="bg-sand p-4"><p class="font-semibold">incusd connected</p><p class="text-sm mt-1">127.0.0.1:8443</p></div>
+      <p class="text-sm text-ink/60 mt-4">Mock data. Actions stay in this browser.</p>
+    </div>
+  </div>
+</main>
+</div>
+
+<dialog id="dlg" class="w-[calc(100%-32px)] max-w-sm p-0 bg-paper text-ink shadow-xl backdrop:bg-black/50">
+  <form id="form" method="dialog">
+    <h2 class="bg-sun p-6 text-2xl font-extrabold">New instance</h2>
+    <div class="grid gap-4 p-6">
+      <label class="grid gap-2 text-sm font-bold">Name<input name="name" class="field" required pattern="[a-z][a-z0-9\-]*" placeholder="web-01"></label>
+      <label class="grid gap-2 text-sm font-bold">Image<select name="image" class="field"><option>debian/12</option><option>ubuntu/24.04</option></select></label>
+      <label class="grid gap-2 text-sm font-bold">Memory (GiB)<input name="mem" type="number" min="1" max="64" value="2" class="field" required></label>
+      <p id="error" class="text-sm font-bold" aria-live="polite"></p>
+    </div>
+    <div class="grid grid-cols-2 gap-4 px-6 pb-6">
+      <button type="button" class="btn bg-sand" onclick="dlg.close()">Cancel</button>
+      <button class="btn dark">Create instance</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const dlg = $('dlg');
+let items = [
+  {name:'sandbox-deb',image:'debian/12',ip:'10.97.126.42',used:369,mem:2,on:true},
+  {name:'lab-ubuntu',image:'ubuntu/24.04',ip:'',used:0,mem:1,on:false}
+];
+let page = 'Instances', filter = 'All', query = '', armed = '', shell = '', serial = 43;
+const free = () => 125 - items.reduce((s, i) => s + i.mem, 0);
+const card = i => `
+<li class="relative grid grid-cols-[48px_1fr] gap-x-6 pb-6">
+  <span class="absolute left-6 top-12 bottom-0 w-px bg-sun"></span>
+  <span class="h-12 w-12 flex items-center justify-center border border-ink ${i.on ? 'bg-ink text-white' : 'bg-sand'}"><i data-lucide="box"></i></span>
+  <div>
+    <div class="flex flex-wrap justify-between gap-2"><h3 class="text-lg font-semibold break-all">${i.name}</h3>
+      <span class="bg-white px-2 py-1 text-xs"><b class="inline-block w-2 h-2 rounded-full mr-2 ${i.on ? 'bg-grape' : 'bg-sun'}"></b>${i.on ? 'Running' : 'Stopped'}</span></div>
+    <p class="text-sm text-ink/60">${i.image}, ${i.ip || 'no IP'}, ${i.used} MiB of ${i.mem} GiB</p>
+    <div class="h-2 my-4 bg-sand rounded-full"><div class="h-full bg-grape rounded-full" style="width:${i.used / (i.mem * 1024) * 100}%"></div></div>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn dark" data-act="power" data-id="${i.name}">${i.on ? 'Stop' : 'Start'}</button>
+      <button class="btn bg-sand" data-act="shell" data-id="${i.name}" ${i.on ? '' : 'disabled'}>Terminal</button>
+      <button class="btn ${armed === i.name ? 'bg-sun' : ''}" data-act="del" data-id="${i.name}">${armed === i.name ? 'Confirm delete' : 'Delete'}</button>
+    </div>
+    ${shell === i.name && i.on ? `<pre class="bg-ink text-white p-4 mt-4 text-sm overflow-x-auto">root@${i.name}:~# hostname\n${i.name}</pre>` : ''}
+  </div>
+</li>`;
+
+const list = () => items
+  .filter(i => (filter === 'All' || (filter === 'Running') === i.on) && `${i.name} ${i.image}`.includes(query))
+  .map(card).join('') || '<li class="bg-sand p-4">No instances match. Clear the filter or create one.</li>';
+
+const table = (title, rows) => `<h2 class="text-2xl font-medium mb-4">${title}</h2>${rows.map(([k, val]) => `<div class="flex justify-between gap-4 py-4 border-b border-ink/10"><b class="font-semibold">${k}</b><span>${val}</span></div>`).join('')}`;
+
+const views = {
+  Instances: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Instances</h2>
+    <div class="flex">${['All','Running','Stopped'].map(f => `<button class="btn ${filter === f ? 'bg-sand' : ''}" data-act="filter" data-id="${f}">${f}</button>`).join('')}</div></div><ul>${list()}</ul>`,
+  Images: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2><button class="btn dark" data-act="pull">Pull image<i data-lucide="download"></i></button></div>
+    <div class="grid sm:grid-cols-2 gap-4">${['debian/12','ubuntu/24.04'].map(n => `<div class="bg-sand p-5 flex flex-col justify-between gap-4">
+      <div class="flex items-start justify-between gap-2"><div><b class="text-lg font-semibold">${n}</b><p class="text-sm text-ink/60 mt-1">amd64 · container · auto-update on</p></div><span class="bg-paper px-2 py-1 text-xs font-medium">${items.filter(i => i.image === n).length} in use</span></div>
+      <div class="flex gap-2"><button class="btn dark" data-act="new">Launch<i data-lucide="arrow-up-right"></i></button></div>
+    </div>`).join('')}</div>`,
+  Storage: () => `<h2 class="text-2xl font-medium mb-6">Storage</h2>
+    <div class="grid sm:grid-cols-2 gap-4 mb-8">
+      <div class="bg-sand p-5"><div class="flex items-center justify-between"><b class="text-lg font-semibold">default</b><span class="bg-paper px-2 py-1 text-xs">dir</span></div><p class="text-sm text-ink/60 mt-1">/var/lib/incus/storage-pools/default</p><p class="text-sm font-medium mt-4">720 GB free</p></div>
+    </div>
+    <h3 class="text-lg font-medium mb-3">Custom volumes</h3>
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div class="bg-sand p-5"><b class="font-semibold">shared-data</b><p class="text-sm text-ink/60 mt-1">20 GiB · attached to sandbox-deb</p></div>
+      <div class="bg-sand p-5"><b class="font-semibold">backups</b><p class="text-sm text-ink/60 mt-1">50 GiB · unattached</p></div>
+    </div>`,
+  Networks: () => `<h2 class="text-2xl font-medium mb-6">Networks</h2>
+    <div class="grid sm:grid-cols-2 gap-4 mb-8">
+      <div class="bg-sand p-5"><div class="flex items-center justify-between"><b class="text-lg font-semibold">incusbr0</b><span class="bg-sun px-2 py-1 text-xs font-medium">managed</span></div><p class="text-sm text-ink/60 mt-1">10.97.126.1/24 · NAT on</p></div>
+      <div class="bg-sand p-5"><b class="font-semibold">Port forwards</b><p class="text-sm text-ink/60 mt-1">127.0.0.1:8080 → 10.97.126.42:80 (tcp)</p></div>
+    </div>`
+    + table('DHCP leases', items.filter(i => i.ip).map(i => [i.name, i.ip])),
+  Operations: () => `<h2 class="text-2xl font-medium mb-6">Operations</h2>
+    <div class="grid gap-3">${[['Pull ubuntu/24.04','Success · 136.3 MiB'],['Pull debian/12','Success · 106.4 MiB'],['Start sandbox-deb','Success · 0.4s']].map(([t, s]) => `<div class="bg-sand p-4 flex items-center justify-between gap-4"><b class="font-medium">${t}</b><span class="bg-paper px-2 py-1 text-xs">${s}</span></div>`).join('')}</div>`,
+  'Host & auth': () => `<h2 class="text-2xl font-medium mb-6">Host &amp; auth</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">${[['CPU','32 cores'],['Memory','125 GiB'],['Disk free','720 GB'],['VRAM','0 MB']].map(([k, v]) => `<div class="bg-sand p-5"><p class="text-xs text-ink/60">${k}</p><p class="text-xl font-semibold mt-1">${v}</p></div>`).join('')}</div>`
+    + table('Trusted certificates', [['lxconsole (600638102410)','client · expires 2036-12-25']])
+};
+
+function render() {
+  const running = items.filter(i => i.on).length;
+  const icons = {Instances:'box', Images:'layers', Storage:'hard-drive', Networks:'network', Operations:'activity', 'Host & auth':'shield'};
+  $('nav').innerHTML = Object.keys(views).map(k => `<button class="btn lg:w-full lg:!justify-start !h-12 ${page === k ? 'font-semibold' : 'text-ink/60'}" data-act="page" data-id="${k}"><i data-lucide="${icons[k]}" class="text-grape"></i>${k}</button>`).join('');
+  $('head').textContent = `${running} of ${items.length} instances ${running === 1 ? 'is' : 'are'} running`;
+  $('hero').classList.toggle('hidden', page !== 'Instances');
+  $('free').textContent = free();
+  $('view').innerHTML = views[page]();
+  lucide.createIcons();
+}
+
+const actions = {
+  page: id => page = id,
+  filter: id => filter = id,
+  shell: id => shell = shell === id ? '' : id,
+  new: () => dlg.showModal(),
+  pull: () => alert('Mock: pull image from images: remote'),
+  power: id => {
+    const i = items.find(x => x.name === id);
+    i.on = !i.on;
+    i.used = i.on ? 180 : 0;
+    i.ip = i.on ? `10.97.126.${serial++}` : '';
+  },
+  del: id => {
+    if (armed !== id) return armed = id;
+    items = items.filter(i => i.name !== id);
+  }
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const { act: name, id } = el.dataset;
+  if (name !== 'del') armed = '';
+  actions[name](id);
+  render();
+  if (id) document.querySelector(`[data-act="${name}"][data-id="${id}"]`)?.focus();
+});
+
+$('search').addEventListener('input', e => {
+  query = e.target.value.toLowerCase();
+  page = 'Instances';
+  render();
+});
+
+$('form').addEventListener('submit', e => {
+  const data = Object.fromEntries(new FormData(e.target));
+  const mem = Number(data.mem);
+  const taken = items.some(i => i.name === data.name) ? 'That name is taken. Pick another.' : '';
+  const problem = taken || (mem > free() ? `Only ${free()} GiB is unallocated.` : '');
+  $('error').textContent = problem;
+  if (problem) return e.preventDefault();
+  items.push({name:data.name, image:data.image, ip:'', used:0, mem, on:false});
+  e.target.reset();
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

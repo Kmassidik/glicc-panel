@@ -1,0 +1,15 @@
+services:
+  glicc-panel:
+    build: .
+    container_name: glicc-panel
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - /var/lib/incus/unix.socket:/var/lib/incus/unix.socket
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/5000'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

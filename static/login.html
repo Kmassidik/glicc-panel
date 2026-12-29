@@ -7,28 +7,80 @@
 <title>Sign in — glicc-panel</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <script>tailwind.config={theme:{extend:{colors:{ink:'#282624',paper:'#fbf8ee',sand:'#eeead7',sun:'#f6c244',grape:'#8266bc'},fontFamily:{sans:['Inter Tight','Arial','sans-serif']}}}}</script>
 <style>
 :root{color-scheme:only light}
 :focus-visible{outline:2px solid #8266bc;outline-offset:2px}
+svg.lucide{width:16px;height:16px;flex:none}
 </style>
 </head>
-<body class="bg-paper text-ink font-sans tracking-tight min-h-screen grid place-items-center p-6">
-  <main class="w-full max-w-sm bg-sand border border-ink/10">
-    <div class="bg-sun p-8">
-      <div class="text-3xl font-semibold">glicc-panel</div>
-      <p class="text-sm mt-1">Sign in to manage Incus instances.</p>
+<body class="bg-paper text-ink font-sans tracking-tight min-h-screen grid lg:grid-cols-[1.1fr_0.9fr]">
+  <!-- Left editorial panel -->
+  <section class="relative bg-sun p-8 md:p-14 flex flex-col justify-between min-h-[260px] lg:min-h-screen overflow-hidden border-b lg:border-b-0 lg:border-r border-ink/10">
+    <svg class="absolute inset-0 w-full h-full pointer-events-none opacity-25" viewBox="0 0 800 900" preserveAspectRatio="none" fill="none" stroke="#282624" stroke-width="1.5" aria-hidden="true">
+      <path d="M-40 180 Q220 260 440 120 T860 220" />
+      <path d="M-40 620 Q280 500 520 680 T860 560" />
+      <line x1="0" y1="780" x2="800" y2="780" stroke-dasharray="6 8" />
+    </svg>
+
+    <div class="relative flex items-center justify-between">
+      <span class="text-xl font-semibold">glicc-panel</span>
+      <span class="bg-paper/80 px-3 py-1 text-xs font-medium">dalang</span>
     </div>
-    <form method="post" action="/login" class="grid gap-4 p-8">
-      <!--ERROR-->
-      <label class="grid gap-2 text-sm font-medium">Username
-        <input name="username" required autocomplete="username" placeholder="admin" class="h-12 w-full px-4 bg-paper border border-ink/20">
-      </label>
-      <label class="grid gap-2 text-sm font-medium">Password
-        <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••" class="h-12 w-full px-4 bg-paper border border-ink/20">
-      </label>
-      <button type="submit" class="h-11 mt-2 bg-ink text-white text-sm font-medium hover:bg-grape transition-colors">Sign in</button>
-    </form>
+
+    <div class="relative my-10 lg:my-0 max-w-md">
+      <h1 class="text-5xl md:text-6xl font-medium leading-[0.95] tracking-tight">Calm control for Incus.</h1>
+      <p class="mt-5 text-base md:text-lg text-ink/80 leading-relaxed">Containers, images, storage pools, and bridges — read live from your host with zero GPU overhead.</p>
+    </div>
+
+    <div class="relative flex flex-wrap gap-x-6 gap-y-2 text-xs font-medium text-ink/75">
+      <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-ink"></span>Incus 6.0</span>
+      <span>127.0.0.1:8443</span>
+      <span>0 MB VRAM</span>
+    </div>
+  </section>
+
+  <!-- Right sign-in column -->
+  <main class="flex items-center justify-center p-8 md:p-14 bg-paper">
+    <div class="w-full max-w-sm">
+      <div class="mb-8">
+        <p class="text-sm font-medium text-grape">Sign in</p>
+        <h2 class="text-3xl font-medium mt-1">Welcome back</h2>
+        <p class="text-sm text-ink/60 mt-2">Enter your panel credentials from <code class="bg-sand px-1.5 py-0.5 text-xs">.env</code>.</p>
+      </div>
+
+      <form method="post" action="/login" class="grid gap-5">
+        <!--ERROR-->
+        <label class="grid gap-2 text-sm font-medium">Username
+          <input name="username" required autocomplete="username" placeholder="kur" class="h-12 w-full px-4 bg-sand/60 border border-ink/15 focus:bg-paper focus:border-ink transition-colors">
+        </label>
+
+        <div class="grid gap-2 text-sm font-medium">
+          <label for="pw">Password</label>
+          <div class="relative">
+            <input id="pw" name="password" type="password" required autocomplete="current-password" placeholder="••••••••" class="h-12 w-full pl-4 pr-12 bg-sand/60 border border-ink/15 focus:bg-paper focus:border-ink transition-colors">
+            <button type="button" id="togglePw" aria-label="Show password" class="absolute right-0 top-0 h-12 w-12 grid place-items-center text-ink/60 hover:text-ink">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="h-12 mt-2 bg-ink text-white text-sm font-medium hover:bg-grape transition-colors flex items-center justify-center gap-2">
+          Continue to panel<i data-lucide="arrow-up-right"></i>
+        </button>
+      </form>
+
+      <p class="mt-8 text-xs text-ink/50">Session protected with HMAC-SHA256 HttpOnly cookie.</p>
+    </div>
   </main>
+
+  <script>
+    lucide.createIcons();
+    const pw = document.getElementById('pw');
+    document.getElementById('togglePw').addEventListener('click', () => {
+      pw.type = pw.type === 'password' ? 'text' : 'password';
+    });
+  </script>
 </body>
 </html>

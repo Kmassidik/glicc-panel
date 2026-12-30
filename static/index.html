@@ -291,8 +291,45 @@ const views = {
         <div class="h-2 bg-paper rounded-full overflow-hidden"><div class="h-full bg-grape rounded-full" style="width:${Math.min(100, i.used / (i.mem * 1024) * 100)}%"></div></div>
       </div>`).join('') : '<div class="bg-sand p-6">No instances using storage yet.</div>'}</div>`;
   },
-  Networks: () => `<h2 class="text-2xl font-medium mb-6">Networks</h2>
-    <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${networks.length ? networks.map(n => `<div class="bg-sand p-5 border border-ink/10"><div class="flex items-center justify-between"><b class="text-lg font-semibold">${esc(n.name)}</b><span class="bg-paper px-2 py-1 text-xs">${esc(n.type || '')}</span></div><p class="text-sm text-ink/60 mt-2">${esc((n.config && n.config['ipv4.address']) || 'unmanaged')}</p></div>`).join('') : '<div class="bg-sand p-6">No networks.</div>'}</div>`,
+  Networks: () => {
+    const managed = networks.filter(n => n.managed);
+    const leases = instances.filter(i => i.ip);
+    const ordered = [...networks].sort((a, b) => (b.managed ? 1 : 0) - (a.managed ? 1 : 0) || a.name.localeCompare(b.name));
+    return `<h2 class="text-2xl font-medium mb-6">Networks</h2>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
+        <div class="bg-sun p-5"><p class="text-xs text-ink/70 font-medium">Managed bridges</p><p class="text-3xl font-semibold mt-1">${managed.length}</p></div>
+        <div class="bg-sand p-5 border border-ink/10"><p class="text-xs text-ink/60">Total networks</p><p class="text-3xl font-semibold mt-1">${networks.length}</p></div>
+        <div class="bg-sand p-5 border border-ink/10"><p class="text-xs text-ink/60">Active IPs</p><p class="text-3xl font-semibold mt-1">${leases.length}</p></div>
+      </div>
+      <h3 class="text-lg font-medium mb-3">Interfaces &amp; bridges</h3>
+      <div class="grid md:grid-cols-2 gap-4 mb-8">${ordered.length ? ordered.map(n => {
+        const cfg = n.config || {};
+        const v4 = cfg['ipv4.address'] || '—';
+        const v6 = cfg['ipv6.address'] || '—';
+        const nat = cfg['ipv4.nat'] === 'true' ? 'On' : (n.managed ? 'Off' : '—');
+        const usedBy = (n.used_by || []).length;
+        return `<div class="bg-sand p-5 border border-ink/10 flex flex-col gap-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="h-10 w-10 shrink-0 flex items-center justify-center border border-ink ${n.managed ? 'bg-ink text-white' : 'bg-paper'}"><i data-lucide="network"></i></span>
+              <div class="min-w-0"><b class="text-lg font-semibold block truncate">${esc(n.name)}</b><span class="text-xs text-ink/60">${esc(n.type || 'interface')}</span></div>
+            </div>
+            <span class="${n.managed ? 'bg-sun' : 'bg-paper'} px-2.5 py-1 text-xs font-medium shrink-0">${n.managed ? 'Managed' : 'Host'}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-3 border-t border-ink/10 text-xs">
+            <div><p class="text-ink/50">IPv4</p><p class="font-mono font-medium mt-0.5 truncate">${esc(v4)}</p></div>
+            <div><p class="text-ink/50">NAT</p><p class="font-medium mt-0.5">${esc(nat)}</p></div>
+            <div class="col-span-2"><p class="text-ink/50">IPv6</p><p class="font-mono text-ink/80 mt-0.5 truncate">${esc(v6)}</p></div>
+            <div><p class="text-ink/50">Used by</p><p class="font-medium mt-0.5">${usedBy} resource${usedBy === 1 ? '' : 's'}</p></div>
+          </div>
+        </div>`;
+      }).join('') : '<div class="bg-sand p-6">No networks found.</div>'}</div>
+      <h3 class="text-lg font-medium mb-3">Connected instances</h3>
+      <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${leases.length ? leases.map(i => `<div class="bg-sand p-4 border border-ink/10 flex items-center justify-between gap-3">
+        <div class="min-w-0"><b class="font-semibold block truncate">${esc(i.name)}</b><p class="text-xs font-mono text-ink/70 mt-0.5">${esc(i.ip)}</p></div>
+        <a class="btn h-9 px-3 bg-paper text-xs shrink-0" href="/console/${encodeURIComponent(i.name)}">Console<i data-lucide="terminal"></i></a>
+      </div>`).join('') : '<div class="bg-sand p-6 sm:col-span-2 xl:col-span-3">No running instances with an IPv4 lease.</div>'}</div>`;
+  },
   Operations: () => `<h2 class="text-2xl font-medium mb-6">Operations &amp; Audit</h2>
     <div class="grid gap-8">
       <div>${table('Recent audit events (SQLite)', audit.slice(0, 20).map(a => [`${a.action} · ${a.target}`, `${a.user} · ${new Date(a.ts * 1000).toLocaleString()}`]))}</div>

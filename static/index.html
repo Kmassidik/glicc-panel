@@ -257,15 +257,21 @@ const table = (title, rows) => `<h2 class="text-xl font-medium mb-3">${esc(title
 const views = {
   Instances: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Instances</h2>
     <div class="flex">${['All','Running','Stopped'].map(f => `<button class="btn ${filter === f ? 'bg-sand' : ''}" data-act="filter" data-id="${f}">${f}</button>`).join('')}</div></div><ul class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${list()}</ul>`,
-  Images: () => `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2><button class="btn dark" data-act="openpull">Pull image<i data-lucide="download"></i></button></div>
-    <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${images.length ? images.map(i => {
+  Images: () => {
+    const filtered = images.filter(i => {
+      const alias = (i.aliases && i.aliases[0] && i.aliases[0].name) || i.fingerprint.slice(0, 12);
+      return `${alias} ${i.architecture || ''} ${i.type || ''} ${i.fingerprint}`.toLowerCase().includes(query);
+    });
+    return `<div class="flex flex-wrap justify-between gap-4 mb-6"><h2 class="text-2xl font-medium">Images</h2><button class="btn dark" data-act="openpull">Pull image<i data-lucide="download"></i></button></div>
+    <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${filtered.length ? filtered.map(i => {
       const alias = (i.aliases && i.aliases[0] && i.aliases[0].name) || i.fingerprint.slice(0, 12);
       const mb = ((i.size || 0) / 1048576).toFixed(1);
       return `<div class="bg-sand p-5 flex flex-col justify-between gap-4 border border-ink/10">
         <div><b class="text-lg font-semibold">${esc(alias)}</b><p class="text-xs text-ink/60 mt-1">${esc(i.architecture || '')} · ${esc(i.type || '')} · ${mb} MiB</p><p class="text-xs text-ink/50 mt-2 font-mono">${esc(i.fingerprint.slice(0, 12))}</p></div>
         <div class="flex gap-2"><button class="btn dark flex-1" data-act="launch" data-id="${esc(alias)}">Launch<i data-lucide="arrow-up-right"></i></button><button class="btn bg-paper" data-act="delimg" data-id="${esc(i.fingerprint)}" aria-label="Delete image"><i data-lucide="trash-2"></i></button></div>
       </div>`;
-    }).join('') : '<div class="bg-sand p-6">No cached images found.</div>'}</div>`,
+    }).join('') : '<div class="bg-sand p-6">No matching images found.</div>'}</div>`;
+  },
   Storage: () => {
     const res = (host && host.resources) || {};
     const diskBytes = (res.storage && res.storage.disks && res.storage.disks[0] && res.storage.disks[0].size) || 0;
@@ -383,7 +389,10 @@ document.addEventListener('click', e => {
 
 $('search').addEventListener('input', e => {
   query = e.target.value.toLowerCase();
-  page = 'Instances';
+  if (page !== 'Instances' && page !== 'Images') {
+    page = 'Instances';
+    if (location.pathname !== '/instances') history.pushState(null, '', '/instances');
+  }
   render();
 });
 
